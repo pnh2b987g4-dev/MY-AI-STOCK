@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MY AI STOCK</title>
+<style>
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0;background:#f5f7fb;color:#172033}
+header{background:#14213d;color:white;padding:28px 5vw}main{max-width:1100px;margin:28px auto;padding:0 18px}
+.panel{background:white;border-radius:14px;padding:22px;margin:16px 0;box-shadow:0 3px 18px #15213b12}
+h1{margin:0 0 8px}.muted{color:#64748b}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.stat{background:#f1f5f9;border-radius:10px;padding:16px}.stat strong{display:block;font-size:24px;margin-top:6px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px;border-bottom:1px solid #e5e7eb;font-size:14px}
+th{color:#64748b} .pill{padding:4px 9px;border-radius:99px;background:#e0f2fe;color:#075985}
+@media(max-width:650px){table{display:block;overflow-x:auto}}
+</style>
+</head>
+<body>
+<header><h1>MY AI STOCK</h1><div>국내 · 미국 주식 일일 스크리닝</div></header>
+<main>
+<section class="panel"><h2>오늘의 분석</h2><p class="muted" id="updated">분석 데이터를 불러오는 중...</p>
+<div class="stats"><div class="stat">분석 종목<strong id="count">-</strong></div><div class="stat">한국 종목<strong id="kr">-</strong></div><div class="stat">미국 종목<strong id="us">-</strong></div></div></section>
+<section class="panel"><h2>분석 결과 상위 종목</h2><p class="muted">점수는 가격 추세와 변동성 등을 이용한 규칙 기반 참고 지표입니다. 매수 추천이나 수익 보장이 아닙니다.</p>
+<table><thead><tr><th>시장</th><th>종목</th><th>티커</th><th>점수</th><th>신호</th></tr></thead><tbody id="rows"><tr><td colspan="5">아직 분석 데이터가 없습니다. GitHub Actions를 실행해 주세요.</td></tr></tbody></table></section>
+<section class="panel"><h3>이용 안내</h3><p class="muted">데이터는 지연되거나 누락될 수 있으며, 전체 상장 종목을 빠짐없이 포함한다고 보장하지 않습니다. 투자 판단 전 공식 공시와 거래소 정보를 확인하세요.</p></section>
+</main>
+<script>
+fetch('./data/latest.json').then(r=>r.json()).then(d=>{
+ document.getElementById('updated').textContent='최근 분석: '+(d.updated_at||'정보 없음');
+ document.getElementById('count').textContent=(d.count??'-');
+ document.getElementById('kr').textContent=(d.kr_count??'-');
+ document.getElementById('us').textContent=(d.us_count??'-');
+ const rows=document.getElementById('rows'); rows.innerHTML='';
+ (d.results||[]).slice(0,100).forEach(x=>{const tr=document.createElement('tr');
+ [x.market,x.name,x.ticker,x.score,x.signal].forEach(v=>{const td=document.createElement('td');td.textContent=v??'';tr.appendChild(td)});
+ rows.appendChild(tr)});
+}).catch(()=>{document.getElementById('updated').textContent='분석 데이터가 아직 준비되지 않았습니다.'});
+</script></body></html>
