@@ -1,12 +1,68 @@
 import json, os
 from datetime import datetime, timezone
 import pandas as pd
+import FinanceDataReader as fdr
 import yfinance as yf
+
 
 
 def load_symbols():
     symbols = []
     seen = set()
+
+    # 한국 주식: FinanceDataReader
+    try:
+        krx = fdr.StockListing("KRX")
+
+        for _, row in krx.iterrows():
+            code = str(row["Code"]).strip()
+            name = str(row["Name"]).strip()
+            market = str(row["Market"]).strip().upper()
+
+            if market == "KOSPI":
+                ticker = code + ".KS"
+            elif market == "KOSDAQ":
+                ticker = code + ".KQ"
+            else:
+                continue
+
+            if code.isdigit() and ticker not in seen:
+                symbols.append(("KR", ticker, name))
+                seen.add(ticker)
+
+        print("KR symbols loaded:", sum(1 for x in symbols if x[0] == "KR"))
+
+    except Exception as e:
+        print("KR universe unavailable:", repr(e))
+
+    # 미국 주식: Nasdaq Trader
+    try:
+        url = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt"
+        df = pd.read_csv(url, sep="|")
+        df = df[df["Test Issue"] == "N"]
+
+        for _, row in df.iterrows():
+            sym = str(row.get("NASDAQ Symbol", "")).strip()
+            name = str(row.get("Security Name", "")).strip()
+
+            if sym and sym != "nan" and not sym.endswith(("W", "U", "R")):
+                ticker = sym.replace(".", "-")
+
+                if ticker not in seen:
+                    symbols.append(("US", ticker, name))
+                    seen.add(ticker)
+
+    except Exception as e:
+        print("US universe unavailable:", repr(e))
+
+    print(
+        "Universe totals:",
+        "KR =", sum(1 for x in symbols if x[0] == "KR"),
+        "US =", sum(1 for x in symbols if x[0] == "US")
+    )
+
+    return symbols
+
 
     # KRX: 주말·공휴일을 고려해 최근 거래일 탐색
     try:
