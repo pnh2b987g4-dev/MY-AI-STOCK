@@ -1,3 +1,4 @@
 pandas>=2.2.0
 yfinance>=0.2.50
 pykrx>=1.0.48
+finance-datareader
