@@ -17,7 +17,7 @@ def load_symbols():
         print("KR universe unavailable:",e)
     # Nasdaq Trader directory: useful US universe seed, not a complete guarantee.
     try:
-url="https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt"
+        url = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt"
         df=pd.read_csv(url,sep="|")
         df=df[df["Test Issue"]=="N"]
         for _,r in df.iterrows():
