@@ -3,31 +3,89 @@ from datetime import datetime, timezone
 import pandas as pd
 import yfinance as yf
 
+
 def load_symbols():
-    symbols=[]
-    # KRX listing data through pykrx
+    symbols = []
+    seen = set()
+
+    # KRX: 주말·공휴일을 고려해 최근 거래일 탐색
     try:
         from pykrx import stock
-        today=datetime.now().strftime("%Y%m%d")
-        for market in ("KOSPI","KOSDAQ","KONEX"):
-            for code in stock.get_market_ticker_list(today, market=market):
-                name=stock.get_market_ticker_name(code)
-                symbols.append(("KR",code+".KS",name))
+        from datetime import timedelta
+
+        today = datetime.now()
+        krx_date = None
+
+        for days_back in range(0, 15):
+            candidate = (today - timedelta(days=days_back)).strftime("%Y%m%d")
+
+            try:
+                kospi = stock.get_market_ticker_list(candidate, market="KOSPI")
+                kosdaq = stock.get_market_ticker_list(candidate, market="KOSDAQ")
+
+                if kospi or kosdaq:
+                    krx_date = candidate
+                    break
+            except Exception:
+                continue
+
+        if krx_date:
+            markets = [
+                ("KOSPI", ".KS"),
+                ("KOSDAQ", ".KQ")
+            ]
+
+            for market, suffix in markets:
+                tickers = stock.get_market_ticker_list(
+                    krx_date, market=market
+                )
+
+                for code in tickers:
+                    ticker = code + suffix
+
+                    if ticker in seen:
+                        continue
+
+                    name = stock.get_market_ticker_name(code)
+                    symbols.append(("KR", ticker, name))
+                    seen.add(ticker)
+
+            print(f"KRX date: {krx_date}")
+            print(f"KR symbols loaded: {sum(1 for x in symbols if x[0] == 'KR')}")
+        else:
+            print("KR universe unavailable: no recent KRX trading date")
+
     except Exception as e:
-        print("KR universe unavailable:",e)
-    # Nasdaq Trader directory: useful US universe seed, not a complete guarantee.
+        print("KR universe unavailable:", repr(e))
+
+    # US: Nasdaq Trader directory
     try:
         url = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt"
-        df=pd.read_csv(url,sep="|")
-        df=df[df["Test Issue"]=="N"]
-        for _,r in df.iterrows():
-            sym=str(r.get("NASDAQ Symbol","")).strip()
-            name=str(r.get("Security Name","")).strip()
-            if sym and sym!="nan" and not sym.endswith(("W","U","R")):
-                symbols.append(("US",sym,name))
+        df = pd.read_csv(url, sep="|")
+        df = df[df["Test Issue"] == "N"]
+
+        for _, r in df.iterrows():
+            sym = str(r.get("NASDAQ Symbol", "")).strip()
+            name = str(r.get("Security Name", "")).strip()
+
+            if sym and sym != "nan" and not sym.endswith(("W", "U", "R")):
+                ticker = sym.replace(".", "-")
+
+                if ticker not in seen:
+                    symbols.append(("US", ticker, name))
+                    seen.add(ticker)
+
     except Exception as e:
-        print("US universe unavailable:",e)
+        print("US universe unavailable:", repr(e))
+
+    print(
+        "Universe totals:",
+        "KR =", sum(1 for x in symbols if x[0] == "KR"),
+        "US =", sum(1 for x in symbols if x[0] == "US")
+    )
+
     return symbols
+
 
 def score_history(hist):
     close=hist["Close"].dropna()
