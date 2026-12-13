@@ -396,14 +396,32 @@ function render(){
   tr.setAttribute("role","button");
   tr.setAttribute("aria-label",(x.name||x.ticker)+" 상세 분석 보기");
 
-  const values=[i+1,x.name,x.ticker,x.score];
+  const values=[
+  i+1,
+  x.name,
+  x.ticker,
+  money(x.price),
+  (Number(x.change)>0?"+":"")+money(x.change),
+  (Number(x.change_pct)>0?"+":"")+percent(x.change_pct),
+  x.score
+];
 
-  values.forEach((v,j)=>{
-   const td=document.createElement("td");
-   td.textContent=v??"";
-   if(j===3)td.className="score";
-   tr.appendChild(td);
-  });
+values.forEach((v,j)=>{
+  const td=document.createElement("td");
+  td.textContent=v??"";
+  if(j===6)td.className="score";
+  tr.appendChild(td);
+});
+
+const td=document.createElement("td");
+const badge=document.createElement("span");
+badge.className="pill "+(
+  x.signal==="상승 추세"?"good":
+  x.signal==="주의"?"bad":"warn"
+);
+badge.textContent=x.signal||"정보 없음";
+td.appendChild(badge);
+tr.appendChild(td);
 
   const td=document.createElement("td");
   const badge=document.createElement("span");
