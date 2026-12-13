@@ -40,6 +40,7 @@ def load_symbols():
     return symbols
 
 
+
 def score_history(hist):
     close = hist["Close"].dropna()
 
@@ -47,6 +48,12 @@ def score_history(hist):
         return None
 
     last = float(close.iloc[-1])
+    previous = float(close.iloc[-2])
+
+    # 현재 가격 및 전일 대비 변동
+    change = last - previous
+    change_pct = (change / previous * 100) if previous != 0 else 0
+
     sma20 = float(close.tail(20).mean())
     sma50 = float(close.tail(50).mean())
 
@@ -89,12 +96,16 @@ def score_history(hist):
         "score": score,
         "signal": signal,
         "price": round(last, 2),
+        "previous_price": round(previous, 2),
+        "change": round(change, 2),
+        "change_pct": round(change_pct, 2),
         "sma20": round(sma20, 2),
         "sma50": round(sma50, 2),
         "return20_pct": round(ret20 * 100, 2),
         "volatility_pct": round(volatility * 100, 2),
         "rsi14": rsi
     }
+
 
 
 
