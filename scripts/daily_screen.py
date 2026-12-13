@@ -51,13 +51,32 @@ def score_history(hist):
     sma50 = float(close.tail(50).mean())
 
     ret20 = float(close.iloc[-1] / close.iloc[-21] - 1)
-    vol = float(close.pct_change().tail(20).std() * (252 ** 0.5))
+
+    volatility = float(
+        close.pct_change().tail(20).std() * (252 ** 0.5)
+    )
+
+    # RSI 14
+    delta = close.diff()
+    gain = delta.clip(lower=0)
+    loss = -delta.clip(upper=0)
+
+    avg_gain = gain.rolling(14).mean().iloc[-1]
+    avg_loss = loss.rolling(14).mean().iloc[-1]
+
+    if pd.isna(avg_gain) or pd.isna(avg_loss):
+        rsi = None
+    elif avg_loss == 0:
+        rsi = 100.0
+    else:
+        rs = avg_gain / avg_loss
+        rsi = round(100 - (100 / (1 + rs)), 1)
 
     score = 50
     score += 15 if last > sma20 else -10
     score += 15 if sma20 > sma50 else -10
     score += max(-10, min(10, ret20 * 100))
-    score -= min(15, vol * 15)
+    score -= min(15, volatility * 15)
 
     score = max(0, min(100, round(score, 1)))
 
@@ -66,7 +85,17 @@ def score_history(hist):
         else ("중립" if score >= 45 else "주의")
     )
 
-    return score, signal
+    return {
+        "score": score,
+        "signal": signal,
+        "price": round(last, 2),
+        "sma20": round(sma20, 2),
+        "sma50": round(sma50, 2),
+        "return20_pct": round(ret20 * 100, 2),
+        "volatility_pct": round(volatility * 100, 2),
+        "rsi14": rsi
+    }
+
 
 
 def main():
@@ -93,16 +122,15 @@ def main():
                     hist = data[ticker] if len(tickers) > 1 else data
                     scored = score_history(hist)
 
-                    if scored:
-                        score, signal = scored
+                    
+if scored:
+    results.append({
+        "market": "US",
+        "ticker": ticker,
+        "name": name,
+        **scored
+    })
 
-                        results.append({
-                            "market": "US",
-                            "ticker": ticker,
-                            "name": name,
-                            "score": score,
-                            "signal": signal
-                        })
 
                 except Exception:
                     pass
