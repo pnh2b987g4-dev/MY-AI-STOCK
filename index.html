@@ -423,17 +423,7 @@ badge.textContent=x.signal||"정보 없음";
 td.appendChild(badge);
 tr.appendChild(td);
 
-  const td=document.createElement("td");
-  const badge=document.createElement("span");
-
-  badge.className="pill "+(
-   x.signal==="상승 추세"?"good":
-   x.signal==="주의"?"bad":"warn"
-  );
-
-  badge.textContent=x.signal||"정보 없음";
-  td.appendChild(badge);
-  tr.appendChild(td);
+  
 
   tr.addEventListener("click",()=>openDetail(x));
 
