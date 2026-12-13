@@ -117,26 +117,26 @@ def main():
                 threads=True
             )
 
+            
             for market, ticker, name in batch:
                 try:
                     hist = data[ticker] if len(tickers) > 1 else data
                     scored = score_history(hist)
 
-                    
-if scored:
-    results.append({
-        "market": "US",
-        "ticker": ticker,
-        "name": name,
-        **scored
-    })
+                    if scored:
+                        results.append({
+                            "market": "US",
+                            "ticker": ticker,
+                            "name": name,
+                            **scored
+                        })
 
-
-                except Exception:
-                    pass
+                except Exception as e:
+                    print(f"Skipping {ticker}: {e}")
 
         except Exception as e:
             print("Download batch failed:", repr(e))
+
 
     results.sort(key=lambda x: x["score"], reverse=True)
 
