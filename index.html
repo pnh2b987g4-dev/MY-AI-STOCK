@@ -1,37 +1,192 @@
+
 <!doctype html>
 <html lang="ko">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MY AI STOCK</title>
 <style>
+*{box-sizing:border-box}
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0;background:#f5f7fb;color:#172033}
-header{background:#14213d;color:white;padding:28px 5vw}main{max-width:1100px;margin:28px auto;padding:0 18px}
-.panel{background:white;border-radius:14px;padding:22px;margin:16px 0;box-shadow:0 3px 18px #15213b12}
-h1{margin:0 0 8px}.muted{color:#64748b}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
-.stat{background:#f1f5f9;border-radius:10px;padding:16px}.stat strong{display:block;font-size:24px;margin-top:6px}
-table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px;border-bottom:1px solid #e5e7eb;font-size:14px}
-th{color:#64748b} .pill{padding:4px 9px;border-radius:99px;background:#e0f2fe;color:#075985}
-@media(max-width:650px){table{display:block;overflow-x:auto}}
+header{background:#14213d;color:white;padding:30px 5vw}
+header p{color:#cbd5e1;margin-bottom:0}
+main{max-width:1200px;margin:28px auto;padding:0 18px}
+.panel{background:white;border-radius:16px;padding:22px;margin:16px 0;box-shadow:0 3px 18px #15213b12}
+h1{margin:0}
+h2{margin-top:0}
+.muted{color:#64748b;font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.stat{background:#f1f5f9;border-radius:12px;padding:18px}
+.stat strong{display:block;font-size:27px;margin-top:8px}
+.controls{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
+input,select{padding:12px;border:1px solid #cbd5e1;border-radius:9px;font-size:14px;background:white}
+input{flex:1;min-width:190px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:13px;border-bottom:1px solid #e5e7eb;font-size:14px}
+th{color:#64748b}
+.pill{padding:5px 10px;border-radius:99px;font-size:12px;background:#e0f2fe;color:#075985;white-space:nowrap}
+.good{background:#dcfce7;color:#166534}
+.warn{background:#fef3c7;color:#92400e}
+.bad{background:#fee2e2;color:#991b1b}
+.score{font-weight:700}
+.status{padding:12px;border-radius:9px;background:#eff6ff;color:#1e40af}
+.table-wrap{overflow-x:auto}
+@media(max-width:650px){
+ header{padding:24px 18px}
+ .panel{padding:16px}
+ th,td{padding:10px;font-size:12px}
+}
 </style>
 </head>
 <body>
-<header><h1>MY AI STOCK</h1><div>국내 · 미국 주식 일일 스크리닝</div></header>
+<header>
+<h1>MY AI STOCK</h1>
+<p>미국 주식 AI 분석 대시보드</p>
+</header>
+
 <main>
-<section class="panel"><h2>오늘의 분석</h2><p class="muted" id="updated">분석 데이터를 불러오는 중...</p>
-<div class="stats"><div class="stat">분석 종목<strong id="count">-</strong></div><div class="stat">한국 종목<strong id="kr">-</strong></div><div class="stat">미국 종목<strong id="us">-</strong></div></div></section>
-<section class="panel"><h2>분석 결과 상위 종목</h2><p class="muted">점수는 가격 추세와 변동성 등을 이용한 규칙 기반 참고 지표입니다. 매수 추천이나 수익 보장이 아닙니다.</p>
-<table><thead><tr><th>시장</th><th>종목</th><th>티커</th><th>점수</th><th>신호</th></tr></thead><tbody id="rows"><tr><td colspan="5">아직 분석 데이터가 없습니다. GitHub Actions를 실행해 주세요.</td></tr></tbody></table></section>
-<section class="panel"><h3>이용 안내</h3><p class="muted">데이터는 지연되거나 누락될 수 있으며, 전체 상장 종목을 빠짐없이 포함한다고 보장하지 않습니다. 투자 판단 전 공식 공시와 거래소 정보를 확인하세요.</p></section>
+<section class="panel">
+<h2>시장 분석 현황</h2>
+<p class="muted" id="updated">데이터를 불러오는 중...</p>
+<div class="stats">
+<div class="stat">분석 완료 종목<strong id="count">-</strong></div>
+<div class="stat">상승 추세<strong id="up">-</strong></div>
+<div class="stat">중립<strong id="neutral">-</strong></div>
+<div class="stat">주의<strong id="caution">-</strong></div>
+</div>
+</section>
+
+<section class="panel">
+<h2>미국 주식 분석 결과</h2>
+<p class="muted">가격 추세와 변동성을 이용한 규칙 기반 참고 지표입니다. 매수 추천이나 수익 보장이 아닙니다.</p>
+
+<div class="controls">
+<input id="search" placeholder="종목명 또는 티커 검색">
+<select id="filter">
+<option value="all">전체 신호</option>
+<option value="상승 추세">상승 추세</option>
+<option value="중립">중립</option>
+<option value="주의">주의</option>
+</select>
+<select id="sort">
+<option value="high">점수 높은 순</option>
+<option value="low">점수 낮은 순</option>
+</select>
+<select id="limit">
+<option value="50">50개 표시</option>
+<option value="100" selected>100개 표시</option>
+<option value="200">200개 표시</option>
+<option value="all">전체 표시</option>
+</select>
+</div>
+
+<div id="message" class="status">분석 데이터를 불러오는 중입니다.</div>
+<div class="table-wrap">
+<table>
+<thead>
+<tr><th>순위</th><th>종목명</th><th>티커</th><th>점수</th><th>분석 신호</th></tr>
+</thead>
+<tbody id="rows"></tbody>
+</table>
+</div>
+</section>
+
+<section class="panel">
+<h3>분석 기준 및 주의사항</h3>
+<p class="muted">
+분석 점수는 20일·50일 이동평균, 최근 20일 수익률, 변동성을 활용합니다.
+데이터는 지연되거나 누락될 수 있습니다. 실제 투자 전에는 기업 실적,
+공식 공시, 시장 상황을 반드시 확인하세요.
+</p>
+</section>
 </main>
+
 <script>
-fetch('./data/latest.json').then(r=>r.json()).then(d=>{
- document.getElementById('updated').textContent='최근 분석: '+(d.updated_at||'정보 없음');
- document.getElementById('count').textContent=(d.count??'-');
- document.getElementById('kr').textContent=(d.kr_count??'-');
- document.getElementById('us').textContent=(d.us_count??'-');
- const rows=document.getElementById('rows'); rows.innerHTML='';
- (d.results||[]).slice(0,100).forEach(x=>{const tr=document.createElement('tr');
- [x.market,x.name,x.ticker,x.score,x.signal].forEach(v=>{const td=document.createElement('td');td.textContent=v??'';tr.appendChild(td)});
- rows.appendChild(tr)});
-}).catch(()=>{document.getElementById('updated').textContent='분석 데이터가 아직 준비되지 않았습니다.'});
-</script></body></html>
+let allResults=[];
+
+const $=id=>document.getElementById(id);
+
+function render(){
+ const search=$("search").value.toLowerCase().trim();
+ const filter=$("filter").value;
+ const sort=$("sort").value;
+ const limit=$("limit").value;
+
+ let data=allResults.filter(x=>{
+  const matchesSearch=
+   (x.name||"").toLowerCase().includes(search)||
+   (x.ticker||"").toLowerCase().includes(search);
+
+  const matchesFilter=filter==="all"||x.signal===filter;
+  return matchesSearch&&matchesFilter;
+ });
+
+ data.sort((a,b)=>sort==="high"?b.score-a.score:a.score-b.score);
+
+ const shown=limit==="all"?data:data.slice(0,Number(limit));
+ const rows=$("rows");
+ rows.innerHTML="";
+
+ if(shown.length===0){
+  rows.innerHTML='<tr><td colspan="5">검색 결과가 없습니다.</td></tr>';
+  return;
+ }
+
+ shown.forEach((x,i)=>{
+  const tr=document.createElement("tr");
+  const values=[i+1,x.name,x.ticker,x.score];
+
+  values.forEach((v,j)=>{
+   const td=document.createElement("td");
+   td.textContent=v??"";
+   if(j===3)td.className="score";
+   tr.appendChild(td);
+  });
+
+  const td=document.createElement("td");
+  const badge=document.createElement("span");
+  badge.className="pill "+(
+   x.signal==="상승 추세"?"good":
+   x.signal==="주의"?"bad":"warn"
+  );
+  badge.textContent=x.signal||"정보 없음";
+  td.appendChild(badge);
+  tr.appendChild(td);
+  rows.appendChild(tr);
+ });
+ $("message").textContent=
+  "검색 결과 "+data.length.toLocaleString()+"개 중 "+
+  shown.length.toLocaleString()+"개 표시 중";
+}
+
+["search","filter","sort","limit"].forEach(id=>{
+ $(id).addEventListener("input",render);
+ $(id).addEventListener("change",render);
+});
+
+fetch("./data/latest.json")
+.then(r=>{
+ if(!r.ok)throw new Error("데이터 파일을 불러오지 못했습니다.");
+ return r.json();
+})
+.then(d=>{
+ allResults=d.results||[];
+
+ $("updated").textContent="최근 분석: "+
+  (d.updated_at?new Date(d.updated_at).toLocaleString("ko-KR"):"정보 없음");
+
+ $("count").textContent=(d.count||0).toLocaleString();
+
+ $("up").textContent=allResults.filter(x=>x.signal==="상승 추세").length.toLocaleString();
+ $("neutral").textContent=allResults.filter(x=>x.signal==="중립").length.toLocaleString();
+ $("caution").textContent=allResults.filter(x=>x.signal==="주의").length.toLocaleString();
+
+ render();
+})
+.catch(e=>{
+ $("message").textContent=e.message;
+ $("updated").textContent="분석 데이터 로딩 실패";
+});
+</script>
+</body>
+</html>
