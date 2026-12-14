@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="ko">
 <head>
@@ -26,6 +25,23 @@ main{max-width:1200px;margin:28px auto;padding:0 18px}
 h1{margin:0}
 h2{margin-top:0}
 .muted{color:#64748b;font-size:14px}
+
+/* 시장 전환 탭 */
+.market-tabs{
+ display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap
+}
+
+.market-tab{
+ border:1px solid #cbd5e1;background:#f8fafc;color:#334155;
+ padding:10px 18px;border-radius:10px;font-size:14px;
+ font-weight:600;cursor:pointer;transition:all .15s
+}
+
+.market-tab:hover{background:#e2e8f0}
+
+.market-tab.active{
+ background:#14213d;color:white;border-color:#14213d
+}
 
 .stats{
  display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));
@@ -58,6 +74,12 @@ tbody tr:hover{background:#f1f5f9}
 .pill{
  padding:5px 10px;border-radius:99px;font-size:12px;
  background:#e0f2fe;color:#075985;white-space:nowrap
+}
+
+.market-badge{
+ display:inline-block;padding:2px 7px;border-radius:6px;
+ font-size:11px;font-weight:600;margin-left:6px;
+ background:#e2e8f0;color:#334155;vertical-align:middle
 }
 
 .good{background:#dcfce7;color:#166534}
@@ -140,13 +162,18 @@ tbody tr:hover{background:#f1f5f9}
 
 <header>
 <h1>MY AI STOCK</h1>
-<p>미국 주식 AI 분석 대시보드</p>
+<p>글로벌·국내 주식 AI 분석 대시보드</p>
 </header>
 
 <main>
 
 <section class="panel">
-<h2>시장 분석 현황</h2>
+<div class="market-tabs" role="tablist" aria-label="주식 시장 선택">
+<button type="button" class="market-tab active" data-market="US" role="tab" aria-selected="true">🇺🇸 미국 주식</button>
+<button type="button" class="market-tab" data-market="KR" role="tab" aria-selected="false">🇰🇷 국내 주식</button>
+</div>
+
+<h2 id="marketStatusTitle">미국 시장 분석 현황</h2>
 <p class="muted" id="updated">데이터를 불러오는 중...</p>
 
 <div class="stats">
@@ -158,7 +185,7 @@ tbody tr:hover{background:#f1f5f9}
 </section>
 
 <section class="panel">
-<h2>미국 주식 분석 결과</h2>
+<h2 id="marketResultTitle">미국 주식 분석 결과</h2>
 
 <p class="muted">
 가격 추세와 변동성을 이용한 규칙 기반 참고 지표입니다.
@@ -168,6 +195,12 @@ tbody tr:hover{background:#f1f5f9}
 <div class="controls">
 <input id="search" placeholder="종목명 또는 티커 검색">
 
+<select id="exchangeFilter" style="display:none">
+<option value="all">전체 시장 (KOSPI·KOSDAQ)</option>
+<option value="KOSPI">KOSPI</option>
+<option value="KOSDAQ">KOSDAQ</option>
+</select>
+
 <select id="filter">
 <option value="all">전체 신호</option>
 <option value="상승 추세">상승 추세</option>
@@ -175,14 +208,7 @@ tbody tr:hover{background:#f1f5f9}
 <option value="주의">주의</option>
 </select>
 
-<select id="priceFilter">
-<option value="all">전체 가격</option>
-<option value="0-10">$10 미만</option>
-<option value="10-50">$10 ~ $50</option>
-<option value="50-100">$50 ~ $100</option>
-<option value="100-500">$100 ~ $500</option>
-<option value="500-up">$500 이상</option>
-</select>
+<select id="priceFilter"></select>
 
 <select id="sort">
 <option value="high">점수 높은 순</option>
@@ -209,7 +235,7 @@ tbody tr:hover{background:#f1f5f9}
 <tr>
 <th>순위</th>
 <th>종목명</th>
-<th>티커</th>
+<th id="codeHeader">티커</th>
 <th>현재 주가</th>
 <th>전일 대비</th>
 <th>변동률</th>
@@ -313,236 +339,53 @@ tbody tr:hover{background:#f1f5f9}
 
 <script>
 let allResults=[];
+let updatedByMarket={US:null,KR:null};
+let currentMarket="US";
 
-const $=id=>document.getElementById(id);
+const \$=id=>document.getElementById(id);
 
-function number(value,digits=2){
+const PRICE_OPTIONS={
+ US:[
+  {value:"all",label:"전체 가격"},
+  {value:"0-10",label:"\$10 미만"},
+  {value:"10-50",label:"\$10 ~ \$50"},
+  {value:"50-100",label:"\$50 ~ \$100"},
+  {value:"100-500",label:"\$100 ~ \$500"},
+  {value:"500-up",label:"\$500 이상"}
+ ],
+ KR:[
+  {value:"all",label:"전체 가격"},
+  {value:"0-10000",label:"1만 원 미만"},
+  {value:"10000-50000",label:"1만 ~ 5만 원"},
+  {value:"50000-100000",label:"5만 ~ 10만 원"},
+  {value:"100000-500000",label:"10만 ~ 50만 원"},
+  {value:"500000-up",label:"50만 원 이상"}
+ ]
+};
+
+function detectMarket(item){
+ if(item.market)return String(item.market).toUpperCase();
+ if(item.currency==="KRW"||item.exchange==="KOSPI"||item.exchange==="KOSDAQ")return "KR";
+ if(/^\d{6}\$/.test(String(item.ticker||"")))return "KR";
+ return "US";
+}
+
+function number(value,digits=2,locale="en-US"){
  if(value===null||value===undefined||!Number.isFinite(Number(value))){
   return "데이터 없음";
  }
- return Number(value).toLocaleString("en-US",{
+ return Number(value).toLocaleString(locale,{
   minimumFractionDigits:digits,
   maximumFractionDigits:digits
  });
 }
 
-function money(value){
- return value===null||value===undefined||!Number.isFinite(Number(value))
-  ?"데이터 없음":"$"+number(value);
-}
-
-function percent(value){
- return value===null||value===undefined||!Number.isFinite(Number(value))
-  ?"데이터 없음":number(value)+"%";
-}
-
-function render(){
-
- const search=$("search").value.toLowerCase().trim();
- const filter=$("filter").value;
- const sort=$("sort").value;
- const priceFilter=$("priceFilter").value;
- const limit=$("limit").value;
-
- let data=allResults.filter(x=>{
-  const matchesSearch=
-   (x.name||"").toLowerCase().includes(search)||
-   (x.ticker||"").toLowerCase().includes(search);
-
-  const matchesSignal=filter==="all"||x.signal===filter;
-  const price=Number(x.price);
-  let matchesPrice=true;
-
-  if(priceFilter!=="all"){
-   if(!Number.isFinite(price)){
-    matchesPrice=false;
-   }else if(priceFilter==="0-10"){
-    matchesPrice=price<10;
-   }else if(priceFilter==="10-50"){
-    matchesPrice=price>=10&&price<50;
-   }else if(priceFilter==="50-100"){
-    matchesPrice=price>=50&&price<100;
-   }else if(priceFilter==="100-500"){
-    matchesPrice=price>=100&&price<500;
-   }else if(priceFilter==="500-up"){
-    matchesPrice=price>=500;
-   }
-  }
-
-  return matchesSearch&&matchesSignal&&matchesPrice;
- });
-
- data.sort((a,b)=>{
-  if(sort==="price-low")return (Number(a.price)||Infinity)-(Number(b.price)||Infinity);
-  if(sort==="price-high")return (Number(b.price)||-Infinity)-(Number(a.price)||-Infinity);
-  return sort==="high"?b.score-a.score:a.score-b.score;
- });
-
- const shown=limit==="all"?data:data.slice(0,Number(limit));
- const rows=$("rows");
-
- rows.innerHTML="";
-
- if(shown.length===0){
-  rows.innerHTML='<tr><td colspan="8">검색 결과가 없습니다.</td></tr>';
-  $("message").textContent="검색 결과가 없습니다.";
-  return;
+function money(value,market=currentMarket,digits=null){
+ if(value===null||value===undefined||!Number.isFinite(Number(value))){
+  return "데이터 없음";
  }
-
- shown.forEach((x,i)=>{
-
-  const tr=document.createElement("tr");
-  tr.tabIndex=0;
-  tr.setAttribute("role","button");
-  tr.setAttribute("aria-label",(x.name||x.ticker)+" 상세 분석 보기");
-
-  const values=[
-  i+1,
-  x.name,
-  x.ticker,
-  money(x.price),
-  (Number(x.change)>0?"+":"")+money(x.change),
-  (Number(x.change_pct)>0?"+":"")+percent(x.change_pct),
-  x.score
-];
-
-values.forEach((v,j)=>{
-  const td=document.createElement("td");
-  td.textContent=v??"";
-  if(j===6)td.className="score";
-  tr.appendChild(td);
-});
-
-const td=document.createElement("td");
-const badge=document.createElement("span");
-badge.className="pill "+(
-  x.signal==="상승 추세"?"good":
-  x.signal==="주의"?"bad":"warn"
-);
-badge.textContent=x.signal||"정보 없음";
-td.appendChild(badge);
-tr.appendChild(td);
-
-  
-
-  tr.addEventListener("click",()=>openDetail(x));
-
-  tr.addEventListener("keydown",e=>{
-   if(e.key==="Enter"||e.key===" "){
-    e.preventDefault();
-    openDetail(x);
-   }
-  });
-
-  rows.appendChild(tr);
- });
-
- $("message").textContent=
-  "검색 결과 "+data.length.toLocaleString()+"개 중 "+
-  shown.length.toLocaleString()+"개 표시 중";
-}
-
-function openDetail(x){
-
- $("detailName").textContent=x.name||"종목 정보 없음";
- $("detailTicker").textContent=x.ticker||"";
- $("detailScore").textContent=number(x.score,1)+"점";
- $("detailSignal").textContent=x.signal||"정보 없음";
-
- $("detailPrice").textContent=money(x.price);
- $("detailChange").textContent=
-  x.change===undefined?"데이터 없음":
-  (Number(x.change)>0?"+":"")+money(x.change);
- $("detailChangePct").textContent=
-  x.change_pct===undefined?"데이터 없음":
-  (Number(x.change_pct)>0?"+":"")+percent(x.change_pct);
- $("detailSma20").textContent=money(x.sma20);
- $("detailSma50").textContent=money(x.sma50);
- $("detailReturn").textContent=percent(x.return20_pct);
- $("detailVolatility").textContent=percent(x.volatility_pct);
- $("detailRsi").textContent=number(x.rsi14,1);
-
- let explanation=[];
-
- if(x.price!==undefined&&x.sma20!==undefined){
-  explanation.push(
-   x.price>x.sma20
-    ?"최근 종가가 20일 이동평균보다 높습니다."
-    :"최근 종가가 20일 이동평균보다 낮거나 같습니다."
-  );
+ if(market==="KR"){
+  const d=digits!==null?digits:0;
+  return number(value,d,"ko-KR")+"원";
  }
-
- if(x.sma20!==undefined&&x.sma50!==undefined){
-  explanation.push(
-   x.sma20>x.sma50
-    ?"20일 이동평균이 50일 이동평균보다 높습니다."
-    :"20일 이동평균이 50일 이동평균보다 낮거나 같습니다."
-  );
- }
-
- if(x.rsi14!==null&&x.rsi14!==undefined){
-  if(x.rsi14>=70){
-   explanation.push("RSI가 70 이상으로 과매수 구간에 해당할 수 있습니다.");
-  }else if(x.rsi14<=30){
-   explanation.push("RSI가 30 이하로 과매도 구간에 해당할 수 있습니다.");
-  }else{
-   explanation.push("RSI는 일반적인 30~70 구간에 있습니다.");
-  }
- }
-
- $("detailExplanation").textContent=
-  explanation.length?explanation.join(" "):
-  "표시할 분석 근거가 부족합니다.";
-
- $("detailModal").classList.add("show");
- $("closeModal").focus();
-}
-
-function closeDetail(){
- $("detailModal").classList.remove("show");
-}
-
-$("closeModal").addEventListener("click",closeDetail);
-
-$("detailModal").addEventListener("click",e=>{
- if(e.target===$("detailModal"))closeDetail();
-});
-
-document.addEventListener("keydown",e=>{
- if(e.key==="Escape")closeDetail();
-});
-
-["search","filter","priceFilter","sort","limit"].forEach(id=>{
- $(id).addEventListener("input",render);
- $(id).addEventListener("change",render);
-});
-
-fetch("./data/latest.json")
-.then(r=>{
- if(!r.ok)throw new Error("데이터 파일을 불러오지 못했습니다.");
- return r.json();
-})
-.then(d=>{
-
- allResults=d.results||[];
-
- $("updated").textContent="최근 분석: "+
-  (d.updated_at?new Date(d.updated_at).toLocaleString("ko-KR"):"정보 없음");
-
- $("count").textContent=(d.count||0).toLocaleString();
-
- $("up").textContent=allResults.filter(x=>x.signal==="상승 추세").length.toLocaleString();
- $("neutral").textContent=allResults.filter(x=>x.signal==="중립").length.toLocaleString();
- $("caution").textContent=allResults.filter(x=>x.signal==="주의").length.toLocaleString();
-
- render();
-
-})
-.catch(e=>{
- $("message").textContent=e.message;
- $("updated").textContent="분석 데이터 로딩 실패";
-});
-
-</script>
-</body>
-</html>
+ const d=digits!==null?
