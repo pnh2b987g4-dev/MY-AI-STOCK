@@ -1,0 +1,48 @@
+name: 국내 전체 분석 및 보존 검증
+on:
+  push:
+    branches: [codex/stock-v2]
+    paths: [.github/workflows/initial-kr.yml]
+permissions:
+  contents: write
+jobs:
+  full:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PYTHONPATH: scripts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: |
+          python -m unittest discover tests
+          cp data/latest.json "$RUNNER_TEMP/old.json"
+          python -u scripts/daily_screen.py KR
+          python - <<'PY'
+          from storage import *
+          from collections import Counter
+          a=read('data/kr/latest.json')
+          b=read('data/latest.json')
+          old=read(Path(os.environ['RUNNER_TEMP'])/'old.json')
+          us=lambda x:{r['ticker']:r['price'] for r in x['results'] if r['market']=='US'}
+          assert us(old)==us(b) and len(us(b))==7891
+          rows=a['results']
+          assert len(rows)==len(set(r['ticker'] for r in rows))==b['kr_count']
+          print('기준일',a['day'],'전체',a['universe'],'수집',len(rows),'미국',len(us(b)))
+          for k in ('exchange','kind','level','priceSource'): print(k,Counter(r.get(k) for r in rows))
+          print('점수',sum(r.get('score') is not None for r in rows))
+          assert sum(r.get('score') is not None for r in rows)>2500
+          for t in ['005930','069500','247540']:
+              r=next(r for r in rows if r['ticker']==t)
+              assert r.get('score') is not None and read(history('KR',t))[-1][0]==a['day']
+          PY
+      - run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add data/kr data/latest.json
+          git commit -q -m '국내 전체 분석 결과 저장 및 미국 종목 보존'
+          git push origin HEAD:codex/stock-v2
+          git rev-parse HEAD

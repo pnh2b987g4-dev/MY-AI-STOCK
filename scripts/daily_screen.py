@@ -54,6 +54,8 @@ def run(m):
     deadline = time.monotonic() + 2100
 
     limited = threading.Event()
+    domestic_limited = threading.Event()
+    print(m, day, "목록", len(symbols), flush=True)
 
     def collect(t):
         if time.monotonic() > deadline:
@@ -66,11 +68,13 @@ def run(m):
             if cached and cached[-1][0] == day:
                 bars = cached
             else:
-                if limited.is_set():
+                if limited.is_set() and m != "KR":
                     return "호출 제한"
                 if a["priceSource"] != "야후 파이낸스":
                     cached = []
                 try:
+                    if limited.is_set():
+                        raise ValueError()
                     recent = chart(t, "1mo" if cached else "5y")
                     a["priceSource"] = "야후 파이낸스"
                     if m == "KR" and recent[-1][0] < day and not a.get("halted"):
@@ -78,10 +82,19 @@ def run(m):
                 except Exception as exc:
                     if getattr(getattr(exc, "response", None), "status_code", 0) == 429:
                         limited.set()
-                        return "호출 제한"
-                    if m != "KR":
+                    if m != "KR" or domestic_limited.is_set():
                         raise
-                    recent = domestic_chart(t)
+                    try:
+                        recent = domestic_chart(t)
+                    except Exception as fallback:
+                        if (
+                            getattr(
+                                getattr(fallback, "response", None), "status_code", 0
+                            )
+                            == 429
+                        ):
+                            domestic_limited.set()
+                        raise
                     a["priceSource"] = "네이버 금융"
                     cached = []
                 if cached:
@@ -110,7 +123,9 @@ def run(m):
         rows = []
         failures = Counter()
         with ThreadPoolExecutor(max_workers=8) as pool:
-            for result in pool.map(collect, symbols):
+            for i, result in enumerate(pool.map(collect, symbols), 1):
+                if i % 500 == 0:
+                    print("진행", i, "성공", len(rows), "실패", failures, flush=True)
                 if isinstance(result, dict):
                     rows.append(result)
                 else:
