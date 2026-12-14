@@ -1,233 +1,180 @@
-import io
-import json
-import os
-from datetime import datetime, timezone
+import sys, time, shutil, tempfile
+from concurrent.futures import ThreadPoolExecutor
+from collections import Counter
+import exchange_calendars as xc
+from collect import korea, usa, chart
+from storage import *
+from scoring import analyze, normalize
+from performance import record
+from fundamentals import refresh
 
-import pandas as pd
-import requests
-import yfinance as yf
-
-
-def load_us_symbols(seen):
-    symbols = []
-    try:
-        url = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt"
-        df = pd.read_csv(url, sep="|")
-        df = df[df["Test Issue"] == "N"]
-
-        for _, row in df.iterrows():
-            sym = str(row.get("NASDAQ Symbol", "")).strip()
-            name = str(row.get("Security Name", "")).strip()
-
-            if not sym or sym == "nan":
-                continue
-
-            if sym.endswith(("W", "U", "R")):
-                continue
-
-            ticker = sym.replace(".", "-")
-            key = ("US", ticker)
-
-            if key not in seen:
-                symbols.append(("US", ticker, name, "NASDAQ/NYSE"))
-                seen.add(key)
-
-    except Exception as e:
-        print("US universe unavailable:", repr(e))
-
-    print("US symbols loaded:", len(symbols))
-    return symbols
+INDEX = {
+    "KR": {"KOSPI": "^KS11", "KOSDAQ": "^KQ11"},
+    "US": {"S&P 500": "^GSPC", "NASDAQ": "^IXIC", "다우존스": "^DJI"},
+}
 
 
-def load_kr_symbols(seen):
-    symbols = []
-    headers = {"User-Agent": "Mozilla/5.0"}
-
-    # KRX 상장법인 목록(CSV 다운로드 엔드포인트)
-    url = "https://kind.krx.co.kr/corpgeneral/corpList.do?method=download&searchType=13"
-
-    try:
-        resp = requests.get(url, headers=headers, timeout=30)
-        resp.raise_for_status()
-
-        tables = pd.read_html(io.StringIO(resp.content.decode("cp949")), header=0)
-        if not tables:
-            raise ValueError("KRX 상장 목록 테이블을 찾을 수 없습니다.")
-
-        df = tables[0]
-
-        for _, row in df.iterrows():
-            raw_code = str(row.get("종목코드", "")).strip()
-            name = str(row.get("회사명", "")).strip()
-            market_type = str(row.get("시장구분", "")).strip()
-
-            if not raw_code or raw_code == "nan" or not name or name == "nan":
-                continue
-
-            code = raw_code.zfill(6)
-            if len(code) != 6 or not code.isalnum():
-                continue
-
-            if "유가" in market_type or "코스피" in market_type or "KOSPI" in market_type.upper():
-                exchange = "KOSPI"
-                yf_ticker = f"{code}.KS"
-            elif "코스닥" in market_type or "KOSDAQ" in market_type.upper():
-                exchange = "KOSDAQ"
-                yf_ticker = f"{code}.KQ"
-            else:
-                continue
-
-            key = ("KR", yf_ticker)
-            if key not in seen:
-                # 프런트엔드 검색·표시 편의를 위해 display_ticker로 6자리 코드 활용 가능
-                symbols.append(("KR", yf_ticker, name, exchange, code))
-                seen.add(key)
-
-    except Exception as e:
-        print("KR universe unavailable:", repr(e))
-
-    print("KR symbols loaded:", len(symbols))
-    return symbols
+def valid(m, count, old, size):
+    return count >= max(2000 if m == "KR" else 6500, old * 0.92, size * 0.55)
 
 
-def score_history(hist, market="US"):
-    if hist is None or hist.empty or "Close" not in hist:
-        return None
-
-    close = hist["Close"].dropna()
-    if len(close) < 60:
-        return None
-
-    last = float(close.iloc[-1])
-    previous = float(close.iloc[-2])
-
-    change = last - previous
-    change_pct = (change / previous * 100) if previous != 0 else 0.0
-
-    sma20 = float(close.tail(20).mean())
-    sma50 = float(close.tail(50).mean())
-
-    ret20 = float(close.iloc[-1] / close.iloc[-21] - 1)
-    volatility = float(close.pct_change().tail(20).std() * (252 ** 0.5))
-
-    delta = close.diff()
-    gain = delta.clip(lower=0)
-    loss = -delta.clip(upper=0)
-
-    avg_gain = gain.rolling(14).mean().iloc[-1]
-    avg_loss = loss.rolling(14).mean().iloc[-1]
-
-    if pd.isna(avg_gain) or pd.isna(avg_loss):
-        rsi = None
-    elif avg_loss == 0:
-        rsi = 100.0
-    else:
-        rs = avg_gain / avg_loss
-        rsi = round(100 - (100 / (1 + rs)), 1)
-
-    score = 50.0
-    score += 15 if last > sma20 else -10
-    score += 15 if sma20 > sma50 else -10
-    score += max(-10.0, min(10.0, ret20 * 100))
-    score -= min(15.0, volatility * 15)
-
-    score = max(0.0, min(100.0, round(score, 1)))
-
-    signal = (
-        "상승 추세" if score >= 70
-        else ("중립" if score >= 45 else "주의")
-    )
-
-    if market == "KR":
-        return {
-            "score": score,
-            "signal": signal,
-            "price": int(round(last)),
-            "previous_price": int(round(previous)),
-            "change": int(round(change)),
-            "change_pct": round(change_pct, 2),
-            "sma20": round(sma20, 1),
-            "sma50": round(sma50, 1),
-            "return20_pct": round(ret20 * 100, 2),
-            "volatility_pct": round(volatility * 100, 2),
-            "rsi14": rsi
-        }
-
-    return {
-        "score": score,
-        "signal": signal,
-        "price": round(last, 2),
-        "previous_price": round(previous, 2),
-        "change": round(change, 2),
-        "change_pct": round(change_pct, 2),
-        "sma20": round(sma20, 2),
-        "sma50": round(sma50, 2),
-        "return20_pct": round(ret20 * 100, 2),
-        "volatility_pct": round(volatility * 100, 2),
-        "rsi14": rsi
-    }
-
-
-def analyze(symbols):
-    results = []
-    for start in range(0, len(symbols), 100):
-        batch = symbols[start:start + 100]
+def run(m):
+    started = now()
+    root = folder(m)
+    cal = xc.get_calendar("XKRX" if m == "KR" else "XNYS")
+    day = str(cal.previous_close(started).date())
+    old = read(root / "latest.json", {})
+    legacy = read("data/latest.json", {})
+    before = old.get("results") or [
+        r for r in legacy.get("results", []) if r["market"] == m
+    ]
+    if old.get("day") == day and not os.getenv("FORCE"):
+        print(m, "최근 확정 거래일 분석 완료", day)
+        return
+    symbols = (korea if m == "KR" else usa)()
+    if not valid(m, len(symbols), len(before), len(symbols)):
+        raise ValueError("목록 급감")
+    if m == "KR" and sum(x["kind"] == "ETF" for x in symbols.values()) < 500:
+        raise ValueError("ETF 목록 누락")
+    indices = read(root / "bench.json", {})
+    for name, t in INDEX[m].items():
         try:
-            data = yf.download([item[1] for item in batch], period="6mo",
-                               group_by="ticker", auto_adjust=True,
-                               progress=False, threads=8, timeout=15)
-        except Exception as exc:
-            print("Download failed:", exc)
-            continue
-        for market, ticker, name, exchange, *codes in batch:
-            try:
-                hist = data[ticker] if isinstance(data.columns, pd.MultiIndex) else data
-                score = score_history(hist, market)
-                if score:
-                    json.dumps(score, allow_nan=False)
-                    results.append(dict(market=market, ticker=codes[0] if codes else ticker,
-                                        name=name, exchange=exchange, **score))
-            except (KeyError, ValueError, TypeError, ArithmeticError) as exc:
-                print("Skipping", ticker, exc)
-    return results
+            b = [x for x in chart(t) if x[0] <= day]
+            if len(b) > 60:
+                indices[name] = b
+        except Exception:
+            print("지수 유지", name)
+    bench = {k: {x[0]: x[4] for x in b} for k, b in indices.items()}
+    if m == "US":
+        try:
+            save(root / "fx.json", chart("KRW=X")[-2:])
+        except Exception:
+            print("환율 유지")
+    prior = {r["ticker"]: r for r in before}
+    deadline = time.monotonic() + 2100
+
+    def collect(t):
+        if time.monotonic() > deadline:
+            return
+        a = symbols[t]
+        code = a["ticker"]
+        try:
+            cached = read(history(m, code), [])
+            if cached and cached[-1][0] == day:
+                bars = cached
+            else:
+                recent = chart(t, "1mo" if cached else "5y")
+                if cached:
+                    overlaps = {x[0]: x for x in recent}
+                    last = cached[-1]
+                    if last[0] not in overlaps or overlaps[last[0]][4:] != last[4:]:
+                        recent = chart(t)
+                    else:
+                        recent = [x for x in cached if x[0] < recent[0][0]] + recent
+                bars = [x for x in recent if x[0] <= day][-1265:]
+            if len(bars) < 2 or bars[-1][0] != day and not a.get("halted"):
+                return
+            index = (
+                a["exchange"]
+                if a["exchange"] in bench
+                else ("KOSPI" if m == "KR" else "S&P 500")
+            )
+            r = analyze(dict(a, symbol=t, index=index), bars, bench.get(index, {}))
+            json.dumps(r, allow_nan=False)
+            save(Path(stage) / (code + ".json.gz"), bars)
+            return r
+        except Exception as e:
+            return type(e).__name__
+
+    with tempfile.TemporaryDirectory(dir="data") as stage:
+        rows = []
+        failures = Counter()
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for result in pool.map(collect, symbols):
+                if isinstance(result, dict):
+                    rows.append(result)
+                else:
+                    failures[result] += 1
+        print(m, "목록", len(symbols), "시세", len(rows), "실패", failures)
+        fresh = len(rows)
+        if not valid(m, fresh, len(before), len(symbols)):
+            raise ValueError("시세 급감")
+        rows.sort(
+            key=lambda r: prior.get(r["ticker"], {}).get("score") or 0, reverse=True
+        )
+        refresh(m, rows)
+        normalize(rows)
+        current = {r["ticker"] for r in rows}
+        listed = {a["ticker"] for a in symbols.values()}
+        for r in rows:
+            prev = prior.get(r["ticker"], {})
+            if prev.get("scores") and prev.get("score") != None and r["score"] != None:
+                r["delta"] = (
+                    round(r["score"] - prev["score"], 1)
+                    if prev.get("date") != day
+                    else prev.get("delta")
+                )
+        rows.extend(
+            dict(r, stale=True) for t, r in prior.items() if t in listed - current
+        )
+        rows.sort(key=lambda r: r.get("score") or 0, reverse=True)
+        at = now()
+        snapshot = dict(
+            day=day,
+            started=started,
+            scheduled=os.getenv("SCHEDULE"),
+            updated_at=at,
+            universe=len(symbols),
+            fresh=fresh,
+            results=rows,
+            indices={k: b[-2:] for k, b in indices.items()},
+        )
+        json.dumps(snapshot, allow_nan=False)
+        (root / "history").mkdir(parents=True, exist_ok=True)
+        for p in Path(stage).iterdir():
+            os.replace(p, root / "history" / p.name)
+        save(root / "bench.json", indices)
+        record(m, rows, at)
+        save(root / "latest.json", snapshot)
+        merge()
 
 
-def main():
-    path = "data/latest.json"
-    previous = {}
-    if os.path.exists(path):
-        with open(path, encoding="utf-8") as source:
-            previous = json.load(source)
-
-    seen = set()
-    results = []
+def merge():
+    data = read("data/latest.json", {})
+    rows = []
     dates = {}
-    refreshed = False
-    for market, loader in [("US", load_us_symbols), ("KR", load_kr_symbols)]:
-        old = [x for x in previous.get("results", []) if x["market"] == market]
-        fresh = analyze(loader(seen))
-        # Avoid replacing a market snapshot with a severely incomplete download.
-        if not fresh or len(fresh) < len(old) * 0.8:
-            print(f"::warning::{market}: {len(fresh)} results, retaining {len(old)}")
-            results.extend(old)
-            dates[market] = previous.get("updated_by_market", {}).get(market, previous.get("updated_at"))
-        else:
-            refreshed = True
-            results.extend(fresh)
-            dates[market] = datetime.now(timezone.utc).isoformat()
-
-    if not refreshed:
-        raise RuntimeError("No market refreshed. Existing data preserved.")
-    results.sort(key=lambda x: x["score"], reverse=True)
-    kr = sum(x["market"] == "KR" for x in results)
-    output = dict(updated_at=datetime.now(timezone.utc).isoformat(),
-                  updated_by_market=dates, count=len(results), kr_count=kr,
-                  us_count=len(results)-kr, results=results)
-    os.makedirs("data", exist_ok=True)
-    with open(path + ".tmp", "w", encoding="utf-8") as dest:
-        json.dump(output, dest, ensure_ascii=False, indent=2, allow_nan=False)
-    os.replace(path + ".tmp", path)
+    for m in INDEX:
+        a = read(folder(m) / "latest.json", {})
+        rows.extend(
+            a.get("results", [r for r in data.get("results", []) if r["market"] == m])
+        )
+        dates[m] = a.get(
+            "updated_at",
+            data.get("updated_by_market", {}).get(m, data.get("updated_at")),
+        )
+    rows.sort(key=lambda x: x.get("score") or 0, reverse=True)
+    kr = sum(x["market"] == "KR" for x in rows)
+    keys = "market ticker name exchange price previous_price change change_pct score signal sma20 sma50 return20_pct volatility_pct rsi14".split()
+    save(
+        "data/latest.json",
+        dict(
+            updated_at=max(filter(bool, dates.values())),
+            updated_by_market=dates,
+            count=len(rows),
+            kr_count=kr,
+            us_count=len(rows) - kr,
+            results=[{k: x.get(k) for k in keys} for x in rows],
+        ),
+    )
 
 
 if __name__ == "__main__":
-    main()
+    errors = []
+    for m in sys.argv[1:] or INDEX:
+        try:
+            run(m)
+        except Exception as e:
+            print(m, type(e).__name__, "기존 데이터 유지")
+            errors.append(m)
+    if errors:
+        sys.exit(1)

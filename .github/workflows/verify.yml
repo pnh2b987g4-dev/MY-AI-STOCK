@@ -18,4 +18,5 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements.txt
       - run: python -m unittest discover tests
-      - run: python tests/live.py
+      - run: pip install playwright && python -m playwright install chromium --only-shell
+      - run: BROWSER_TEST=1 python tests/live.py

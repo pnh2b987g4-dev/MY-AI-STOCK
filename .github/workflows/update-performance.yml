@@ -1,0 +1,13 @@
+name: 추천 성과 자동 갱신
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '30 1,9 * * 1-5'
+    - cron: '30 1 * * 6'
+permissions:
+  contents: write
+jobs:
+  run:
+    uses: ./.github/workflows/daily-analysis.yml
+    with:
+      task: performance

@@ -1,0 +1,13 @@
+name: 미국 주식 자동 갱신
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '30 22 * * 1-5'
+    - cron: '0 13 * * 1-5'
+permissions:
+  contents: write
+jobs:
+  run:
+    uses: ./.github/workflows/daily-analysis.yml
+    with:
+      task: US

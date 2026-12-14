@@ -1,0 +1,13 @@
+name: 한국 주식 자동 갱신
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '30 23 * * 0-4'
+    - cron: '30 7 * * 1-5'
+permissions:
+  contents: write
+jobs:
+  run:
+    uses: ./.github/workflows/daily-analysis.yml
+    with:
+      task: KR

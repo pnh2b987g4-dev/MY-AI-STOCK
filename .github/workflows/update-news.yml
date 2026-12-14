@@ -1,0 +1,12 @@
+name: 뉴스 자동 갱신
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '10 0,10 * * 1-5'
+permissions:
+  contents: write
+jobs:
+  run:
+    uses: ./.github/workflows/daily-analysis.yml
+    with:
+      task: news
