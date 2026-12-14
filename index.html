@@ -342,16 +342,16 @@ let allResults=[];
 let updatedByMarket={US:null,KR:null};
 let currentMarket="US";
 
-const \$=id=>document.getElementById(id);
+const $=id=>document.getElementById(id);
 
 const PRICE_OPTIONS={
  US:[
   {value:"all",label:"전체 가격"},
-  {value:"0-10",label:"\$10 미만"},
-  {value:"10-50",label:"\$10 ~ \$50"},
-  {value:"50-100",label:"\$50 ~ \$100"},
-  {value:"100-500",label:"\$100 ~ \$500"},
-  {value:"500-up",label:"\$500 이상"}
+  {value:"0-10",label:"$10 미만"},
+  {value:"10-50",label:"$10 ~ $50"},
+  {value:"50-100",label:"$50 ~ $100"},
+  {value:"100-500",label:"$100 ~ $500"},
+  {value:"500-up",label:"$500 이상"}
  ],
  KR:[
   {value:"all",label:"전체 가격"},
@@ -366,7 +366,7 @@ const PRICE_OPTIONS={
 function detectMarket(item){
  if(item.market)return String(item.market).toUpperCase();
  if(item.currency==="KRW"||item.exchange==="KOSPI"||item.exchange==="KOSDAQ")return "KR";
- if(/^\d{6}\$/.test(String(item.ticker||"")))return "KR";
+ if(/^\d{6}$/.test(String(item.ticker||"")))return "KR";
  return "US";
 }
 
@@ -388,4 +388,167 @@ function money(value,market=currentMarket,digits=null){
   const d=digits!==null?digits:0;
   return number(value,d,"ko-KR")+"원";
  }
- const d=digits!==null?
+ const d=digits!==null?digits:2;
+ return "$"+number(value,d);
+}
+
+function percent(value){
+ return value===null||value===undefined||!Number.isFinite(Number(value))
+  ?"데이터 없음":number(value)+"%";
+}
+
+
+let loaded=false;
+function render(){
+ if(!loaded)return;
+ const stocks=allResults.filter(x=>detectMarket(x)===currentMarket);
+ const date=updatedByMarket[currentMarket];
+ $("updated").textContent=date?"최종 분석 "+new Date(date).toLocaleString("ko-KR"):"분석 데이터 없음";
+ $("count").textContent=number(stocks.length,0);
+ for(const [id,signal] of Object.entries({up:"상승 추세",neutral:"중립",caution:"주의"})){
+  $(id).textContent=number(stocks.filter(x=>x.signal===signal).length,0);
+ }
+ const query=$("search").value.trim().toLowerCase();
+ const [min,max]=$("priceFilter").value.split("-");
+ const matches=(id,value)=>$(id).value==="all"||$(id).value===value;
+ const data=stocks.filter(x=>
+  (x.name+" "+x.ticker).toLowerCase().includes(query)&&
+  matches("filter",x.signal)&&matches("exchangeFilter",x.exchange)&&
+  (min==="all"||(x.price>=Number(min)&&(max==="up"||x.price<Number(max)))));
+ const sort=$("sort").value;
+ const key=sort.startsWith("price")?"price":"score";
+ data.sort((a,b)=>(a[key]-b[key])*(sort.endsWith("low")?1:-1));
+ const shown=data.slice(0,Number($("limit").value)||data.length);
+ $("message").textContent=stocks.length?
+  number(data.length,0)+"개 검색 결과 중 "+number(shown.length,0)+"개 표시":
+  "이 시장의 분석 데이터가 아직 없습니다.";
+ $("rows").replaceChildren();
+ shown.forEach((x,i)=>{
+  const row=$("rows").insertRow();
+  for(const v of [i+1,x.name,x.ticker,money(x.price),money(x.change),percent(x.change_pct),number(x.score,1),x.signal]){
+   row.insertCell().textContent=v;
+  }
+  row.cells[7].className=x.signal==="상승 추세"?"good":x.signal==="주의"?"bad":"warn";
+  row.onclick=()=>openDetail(x);
+ });
+}
+
+function openDetail(x){
+
+ $("detailName").textContent=x.name||"종목 정보 없음";
+ $("detailTicker").textContent=x.ticker||"";
+ $("detailScore").textContent=number(x.score,1)+"점";
+ $("detailSignal").textContent=x.signal||"정보 없음";
+
+ $("detailPrice").textContent=money(x.price);
+ $("detailChange").textContent=
+  x.change===undefined?"데이터 없음":
+  (Number(x.change)>0?"+":"")+money(x.change);
+ $("detailChangePct").textContent=
+  x.change_pct===undefined?"데이터 없음":
+  (Number(x.change_pct)>0?"+":"")+percent(x.change_pct);
+ $("detailSma20").textContent=money(x.sma20);
+ $("detailSma50").textContent=money(x.sma50);
+ $("detailReturn").textContent=percent(x.return20_pct);
+ $("detailVolatility").textContent=percent(x.volatility_pct);
+ $("detailRsi").textContent=number(x.rsi14,1);
+
+ let explanation=[];
+
+ if(x.price!==undefined&&x.sma20!==undefined){
+  explanation.push(
+   x.price>x.sma20
+    ?"최근 종가가 20일 이동평균보다 높습니다."
+    :"최근 종가가 20일 이동평균보다 낮거나 같습니다."
+  );
+ }
+
+ if(x.sma20!==undefined&&x.sma50!==undefined){
+  explanation.push(
+   x.sma20>x.sma50
+    ?"20일 이동평균이 50일 이동평균보다 높습니다."
+    :"20일 이동평균이 50일 이동평균보다 낮거나 같습니다."
+  );
+ }
+
+ if(x.rsi14!==null&&x.rsi14!==undefined){
+  if(x.rsi14>=70){
+   explanation.push("RSI가 70 이상으로 과매수 구간에 해당할 수 있습니다.");
+  }else if(x.rsi14<=30){
+   explanation.push("RSI가 30 이하로 과매도 구간에 해당할 수 있습니다.");
+  }else{
+   explanation.push("RSI는 일반적인 30~70 구간에 있습니다.");
+  }
+ }
+
+ $("detailExplanation").textContent=
+  explanation.length?explanation.join(" "):
+  "표시할 분석 근거가 부족합니다.";
+
+ $("detailModal").classList.add("show");
+ $("closeModal").focus();
+}
+
+function closeDetail(){
+ $("detailModal").classList.remove("show");
+}
+
+$("closeModal").addEventListener("click",closeDetail);
+
+$("detailModal").addEventListener("click",e=>{
+ if(e.target===$("detailModal"))closeDetail();
+});
+
+document.addEventListener("keydown",e=>{
+ if(e.key==="Escape")closeDetail();
+});
+
+["search","exchangeFilter","filter","priceFilter","sort","limit"].forEach(id=>{
+ $(id).addEventListener("input",render);
+
+});
+
+
+function selectMarket(market){
+ currentMarket=market;
+ const kr=market==="KR";
+ const label=kr?"국내":"미국";
+ $("marketStatusTitle").textContent=label+" 시장 분석 현황";
+ $("marketResultTitle").textContent=label+" 주식 분석 결과";
+ $("codeHeader").textContent=kr?"종목코드":"티커";
+ $("exchangeFilter").style.display=kr?"":"none";
+ $("exchangeFilter").value="all";
+ $("search").value="";
+ $("priceFilter").replaceChildren(...PRICE_OPTIONS[market].map(x=>new Option(x.label,x.value)));
+ document.querySelectorAll(".market-tab").forEach(tab=>{
+  const active=tab.dataset.market===market;
+  tab.classList.toggle("active",active);
+  tab.setAttribute("aria-selected",String(active));
+  tab.onclick=()=>selectMarket(tab.dataset.market);
+ });
+ render();
+}
+selectMarket("US");
+fetch("./data/latest.json",{cache:"no-cache"})
+ .then(response=>{
+  if(!response.ok)throw Error(response.status);
+  return response.json();
+ })
+ .then(data=>{
+  if(!Array.isArray(data.results)||!data.results.length)throw Error("Empty results");
+  allResults=data.results;
+  for(const market of ["US","KR"]){
+   updatedByMarket[market]=allResults.some(x=>detectMarket(x)===market)?
+    data.updated_by_market?.[market]||data.updated_at:null;
+  }
+  loaded=true;
+  render();
+ })
+ .catch(error=>{
+  console.error(error);
+  $("updated").textContent="분석 데이터 로딩 실패";
+  $("message").textContent="데이터를 불러오지 못했습니다. 잠시 후 새로고침해 주세요.";
+ });
+</script>
+</body>
+</html>
