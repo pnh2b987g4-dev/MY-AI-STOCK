@@ -50,7 +50,7 @@ def load_kr_symbols(seen):
         resp = requests.get(url, headers=headers, timeout=30)
         resp.raise_for_status()
 
-        tables = pd.read_html(io.BytesIO(resp.content), header=0)
+        tables = pd.read_html(io.StringIO(resp.content.decode("cp949")), header=0)
         if not tables:
             raise ValueError("KRX 상장 목록 테이블을 찾을 수 없습니다.")
 
@@ -65,7 +65,7 @@ def load_kr_symbols(seen):
                 continue
 
             code = raw_code.zfill(6)
-            if not code.isdigit():
+            if len(code) != 6 or not code.isalnum():
                 continue
 
             if "유가" in market_type or "코스피" in market_type or "KOSPI" in market_type.upper():
@@ -168,6 +168,66 @@ def score_history(hist, market="US"):
     }
 
 
-def extract_symbol_hist(data, ticker, single_ticker):
-    if single_ticker:
-        return data
+def analyze(symbols):
+    results = []
+    for start in range(0, len(symbols), 100):
+        batch = symbols[start:start + 100]
+        try:
+            data = yf.download([item[1] for item in batch], period="6mo",
+                               group_by="ticker", auto_adjust=True,
+                               progress=False, threads=8, timeout=15)
+        except Exception as exc:
+            print("Download failed:", exc)
+            continue
+        for market, ticker, name, exchange, *codes in batch:
+            try:
+                hist = data[ticker] if isinstance(data.columns, pd.MultiIndex) else data
+                score = score_history(hist, market)
+                if score:
+                    json.dumps(score, allow_nan=False)
+                    results.append(dict(market=market, ticker=codes[0] if codes else ticker,
+                                        name=name, exchange=exchange, **score))
+            except (KeyError, ValueError, TypeError, ArithmeticError) as exc:
+                print("Skipping", ticker, exc)
+    return results
+
+
+def main():
+    path = "data/latest.json"
+    previous = {}
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as source:
+            previous = json.load(source)
+
+    seen = set()
+    results = []
+    dates = {}
+    refreshed = False
+    for market, loader in [("US", load_us_symbols), ("KR", load_kr_symbols)]:
+        old = [x for x in previous.get("results", []) if x["market"] == market]
+        fresh = analyze(loader(seen))
+        # Avoid replacing a market snapshot with a severely incomplete download.
+        if not fresh or len(fresh) < len(old) * 0.8:
+            print(f"::warning::{market}: {len(fresh)} results, retaining {len(old)}")
+            results.extend(old)
+            dates[market] = previous.get("updated_by_market", {}).get(market, previous.get("updated_at"))
+        else:
+            refreshed = True
+            results.extend(fresh)
+            dates[market] = datetime.now(timezone.utc).isoformat()
+
+    if not refreshed:
+        raise RuntimeError("No market refreshed. Existing data preserved.")
+    results.sort(key=lambda x: x["score"], reverse=True)
+    kr = sum(x["market"] == "KR" for x in results)
+    output = dict(updated_at=datetime.now(timezone.utc).isoformat(),
+                  updated_by_market=dates, count=len(results), kr_count=kr,
+                  us_count=len(results)-kr, results=results)
+    os.makedirs("data", exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as dest:
+        json.dump(output, dest, ensure_ascii=False, indent=2, allow_nan=False)
+    os.replace(path + ".tmp", path)
+
+
+if __name__ == "__main__":
+    main()
