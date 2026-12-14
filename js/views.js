@@ -1,3 +1,51 @@
+const aliases = {
+ "KR:005930":"Samsung Electronics", "KR:003490":"Korean Air",
+ "KR:000660":"SK hynix", "US:AAPL":"애플", "US:NVDA":"엔비디아",
+ "US:TSLA":"테슬라", "US:MSFT":"마이크로소프트", "US:AMZN":"아마존",
+ "US:GOOG":"구글", "US:GOOGL":"구글", "US:META":"메타"
+};
+function plainSummary(r){
+ const move = v => !Number.isFinite(v)?"자료가 부족해요":v===0?"변화가 없었어요":
+   num(Math.abs(v))+"% "+(v>0?"올랐어요":"내렸어요");
+ const month = r.returns?.[20] ?? r.return20_pct;
+ const gap = r.excess?.[20];
+ const relative = Number.isFinite(gap)&&gap!==0?
+   " 같은 기간 "+esc(r.index||"시장")+"보다 수익률이 "+num(Math.abs(gap))+"%포인트 "+(gap>0?"높았어요.":"낮았어요."):"";
+ const caution = r.halted?"거래 정지 표시가 있습니다. 거래소 공지를 확인하세요.":
+   r.watch?"시장 경보 대상입니다. 거래소 공지를 확인하세요.":
+   month>0?"최근에 올랐어도 좋은 소식이 이미 가격에 반영됐다면 더 오르지 않을 수 있어요.":
+   month<0?"가격이 내려도 기업의 이익까지 줄었다면 주식이 저렴해졌다고 볼 수 없어요.":
+   "기업이 실제로 얼마나 벌었는지는 주가만으로 알 수 없어요.";
+ return `<section><h2>한눈에 보는 주가</h2>
+ <p>직전 거래일 대비 ${move(r.change_pct)}. 최근 20거래일 동안은 ${move(month)}.${relative}</p>
+ <p><b>주의할 점</b> · ${caution}</p>
+ <small>종합 점수는 상승 확률이 아니며 아래 기사는 점수에 포함되지 않아요.</small></section>`;
+}
+function storyGuide(title,r){
+ const rules=[
+ [/검토|추진|의혹|논란/,"확정된 사실과 계획을 구분하세요. 공식 발표 전에는 예상한 효과가 사라질 수 있어요."],
+ [/목표주가|목표가/,"증권사가 예상한 가격이에요. 실제로 그 가격에 거래되거나 수익이 보장되는 건 아니에요."],
+ [/합병|통합|아시아나/,"겹치는 노선을 줄이면 비용을 아낄 수 있지만, 항공기와 인력을 통합하는 비용이 먼저 들 수 있어요."],
+ [/HBM|파운드리|반도체|양산/i,"생산을 늘려도 고객 주문과 판매 가격이 뒷받침돼야 실제 이익이 늘어요."],
+ [/실적|매출|영업이익|earnings/i,"매출은 팔린 금액이고 영업이익은 비용을 뺀 돈이에요. 매출만 늘고 이익은 줄 수 있어요."],
+ [/자사주/,"회사가 자기 주식을 사면 매수 수요가 늘어요. 매입이 끝나면 그 효과가 약해질 수 있어요."],
+ [/수출|규제|제재/,"판매할 수 있는 시장이 줄어들면 매출이 줄 수 있어요. 적용 범위와 시행일이 중요해요."],
+ [/배당|dividend/i,"배당은 주주에게 나눠주는 돈이에요. 주가 하락 폭이 배당금보다 크면 손실이 날 수 있어요."]
+ ];
+ return rules.find(([re])=>re.test(title))?.[1] ||
+ (r.id==="KR:003490"?"승객이 늘어도 운임이 낮아지거나 항공유 값이 오르면 남는 돈은 줄 수 있어요.":
+ "이 제목만으로 회사의 이익이 늘거나 줄지는 알기 어려워요.");
+}
+function showStories(r,n){
+ const list=(n?.items||[]).filter(x=>/^https:\/\//i.test(x.url)&&Date.now()-Date.parse(x.at)<7*86400000&&Date.parse(x.at)<=Date.now());
+ const q=encodeURIComponent((r.market==="US" && aliases[r.id] || r.name)+" 주식");
+ const head=n?.failed?"수집 실패 · 이전 기사만 표시":!n?"아직 수집하지 않은 종목입니다.":!list.length?"저장된 최근 7일 기사가 없습니다.":"최근 7일 · 제목을 누르면 기사가 열립니다.";
+ $("#feed").innerHTML=`<small>${head} 갱신 ${date(n?.updated)} (한국 시간)</small>
+ ${list.map(x=>`<p><a target="_blank" rel="noopener noreferrer" href="${esc(x.url)}"><b>${esc(x.title)}</b></a>
+ <small>${esc(x.source)} · ${date(x.at)}</small>${storyGuide(x.title,r)}</p>`).join("")}
+ <a target="_blank" rel="noopener noreferrer" href="https://news.google.com/search?q=${q}&hl=ko&gl=KR&ceid=KR:ko">이 종목 뉴스 더 찾기 ↗</a>`;
+ if(r.market==="US" && list.length && !/[가-힣]/.test(list[0].title)) translateTitles($("#feed"));
+}
 const factsLabels = {
   marketCap: "시가총액",
   diversity: "상위 10개 외 보유 비중",
@@ -58,6 +106,8 @@ function detail(r) {
       .join(" · ") || "자료 없음";
   $("article").innerHTML =
     `<small>${esc(r.exchange || m)} · ${esc(r.ticker)} · ${esc(r.date || "가격 기준일 미제공")}</small><h1>${esc(r.name)} ${star(r)}</h1><strong>${money(r.price, m)}</strong> <span class="${tone(r.change)}">${num(r.change)} (${pct(r.change_pct)})</span> ${m === "US" && fx ? "약 " + money(r.price * fx, "KR") : ""}
+ ${plainSummary(r)}
+ <section><h2>뉴스가 왜 중요할까요?</h2><small>기사 제목에 따른 일반 해설입니다. 주가가 움직인 원인으로 확인된 내용은 아닙니다.</small><div id="feed">로딩 중…</div></section>
  <section><div class="bar"><div class="gauge" style="--pct:${r.score || 0}%"><b>${point(r.score)}</b></div><div>종합 ${grade(r.score)}<small>${esc(p.profile || "균형형")} · ${esc(Object.keys(cfg.periods)[p.period ?? 1])}</small>${r.legacy != null ? "이전 점수 " + point(r.legacy) : ""}</div></div>
  ${labels
    .map((s, i) => {
@@ -66,7 +116,7 @@ function detail(r) {
    })
    .join("")}${explain(r)}<p>${fitSummary(r)}</p></section>
  <section id="graph">차트 로딩 중…</section><section><h2>기술적 분석</h2>${technical}<small>${esc(r.source)} · ${esc(r.priceSource)} · ${r.adjusted ? "지표는 조정 종가" : "조정 미확인"} · 차트는 공급원 일봉</small><h2>${r.kind === "ETF" ? "ETF 정보" : "재무 분석"}</h2>${esc(r.sector)} ${facts}<small>수집 ${r.facts?.ts ? date(r.facts.ts * 1000) : "미수집"} · 비교군 3개 미만이면 재무 순위 미반영</small></section>
- <section><h2>관련 뉴스</h2><div id="feed">로딩 중…</div></section><section id="calc"></section>`;
+<section id="calc"></section>`;
   const modal = $("dialog");
   if (!modal.open) modal.showModal();
   modal.scrollTop = 0;
@@ -83,17 +133,8 @@ function detail(r) {
           $("#graph").textContent = "일봉 자료를 불러올 수 없습니다.";
       });
   json(root + "news.json")
-    .then((n) => {
-      if (token === id) {
-        $("#feed").innerHTML = newsBlock(n[r.ticker]);
-        if (m === "US") translateTitles($("#feed"));
-      }
-    })
-    .catch((e) => {
-      if (token === id)
-        $("#feed").textContent =
-          e.message === "404" ? "뉴스 수집 대기" : "뉴스 로드 실패";
-    });
+    .then(n=>{ if(token===id) showStories(r,n[r.ticker]); })
+    .catch(()=>{ if(token===id) showStories(r,{failed:true}); });
 }
 function settings() {
   return `<h1>설정</h1><section><button id="export">관심 종목과 설정 내보내기</button> <label>가져오기 <input type="file" id="import" accept=".json"></label></section>
@@ -359,6 +400,7 @@ async function start() {
           r.level = "이전";
         }
         r.id = m + ":" + r.ticker;
+        if(aliases[r.id]) r.name += " · "+aliases[r.id];
         all[r.id] = r;
       }
       score(m);
