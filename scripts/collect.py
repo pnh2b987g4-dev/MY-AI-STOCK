@@ -191,3 +191,23 @@ def chart(t, period="5y"):
         except Exception:
             pass
     raise ValueError("시세 누락")
+
+
+def domestic_chart(t):
+    code = t.split(".")[0]
+    content = get(
+        "https://fchart.stock.naver.com/sise.nhn?symbol="
+        + code
+        + "&timeframe=day&count=1260&requestType=0"
+    ).content
+    bars = {}
+    for value in re.findall(rb'<item data="([0-9|]+)"', content):
+        date, *quotes = value.decode().split("|")
+        if len(quotes) != 5:
+            continue
+        o, h, l, c, v = map(int, quotes)
+        if not 0 < l <= min(o, c) <= max(o, c) <= h:
+            continue
+        d = datetime.strptime(date, "%Y%m%d").date().isoformat()
+        bars[d] = [d, o, h, l, c, v, None]
+    return sorted(bars.values())

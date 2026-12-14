@@ -64,7 +64,7 @@ function detail(r) {
      return `<details><summary>${s} ${point(v)} · ${w[i]}% ${i === 3 ? "역점수" : ""}<progress value="${v || 0}" max="100" style="${i === 3 ? "accent-color:#da4954" : ""}"></progress></summary>${reasons[i]}<small>${i === 0 ? technical : facts}</small></details>`;
    })
    .join("")}${explain(r)}</section>
- <section id="graph">차트 로딩 중…</section><section><h2>기술적 분석</h2>${technical}<small>${esc(r.source)} · 야후 파이낸스 · ${r.adjusted ? "지표는 조정 종가" : "조정 미확인"} · 차트는 공급원 일봉</small><h2>${r.kind === "ETF" ? "ETF 정보" : "재무 분석"}</h2>${esc(r.sector)} ${facts}<small>수집 ${r.facts?.ts ? date(r.facts.ts * 1000) : "미수집"} · 비교군 3개 미만이면 재무 순위 미반영</small></section>
+ <section id="graph">차트 로딩 중…</section><section><h2>기술적 분석</h2>${technical}<small>${esc(r.source)} · ${esc(r.priceSource)} · ${r.adjusted ? "지표는 조정 종가" : "조정 미확인"} · 차트는 공급원 일봉</small><h2>${r.kind === "ETF" ? "ETF 정보" : "재무 분석"}</h2>${esc(r.sector)} ${facts}<small>수집 ${r.facts?.ts ? date(r.facts.ts * 1000) : "미수집"} · 비교군 3개 미만이면 재무 순위 미반영</small></section>
  <section><h2>관련 뉴스</h2><div id="feed">로딩 중…</div></section><section id="calc"></section>`;
   const modal = $("dialog");
   if (!modal.open) modal.showModal();
@@ -297,7 +297,19 @@ async function start() {
     markets.map(async (m) => {
       try {
         const a = await json("data/" + m.toLowerCase() + "/latest.json");
-        if (!Array.isArray(a.results) || !a.results.length) throw Error();
+        if (
+          !Array.isArray(a.results) ||
+          !a.results.length ||
+          a.results.some(
+            (r) =>
+              !r ||
+              r.market !== m ||
+              typeof r.ticker !== "string" ||
+              typeof r.name !== "string" ||
+              !(r.price > 0),
+          )
+        )
+          throw Error();
         data[m] = a;
       } catch {
         old ??= json("data/latest.json").catch(() => ({}));
@@ -305,7 +317,9 @@ async function start() {
         data[m] = {
           fallback: true,
           updated_at: a.updated_by_market?.[m] || a.updated_at,
-          results: (a.results || []).filter((r) => r.market === m),
+          results: (Array.isArray(a.results) ? a.results : []).filter(
+            (r) => r?.market === m && r.price > 0 && typeof r.name === "string",
+          ),
         };
       }
       for (const r of data[m].results) {

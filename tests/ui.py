@@ -41,6 +41,8 @@ def verify():
             print("width", p.evaluate("document.documentElement.scrollWidth"), rows())
             fill("q", "AAPL")
             assert rows() == 1
+            if not field("minprice").is_visible():
+                click("#filters summary")
             fill("minprice", "100000")
             assert not rows()
             fill("minprice", "")

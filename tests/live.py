@@ -61,6 +61,16 @@ if __name__ == "__main__":
                 shutil.copy(root / "index.html", dest)
             (Path("MY-AI-STOCK-main") / "data").mkdir()
             shutil.copy(root / "data/latest.json", "MY-AI-STOCK-main/data")
+            for path in ("us", "kr"):
+                dst = Path("MY-AI-STOCK-main/data") / path
+                dst.mkdir()
+                for name in ("latest", "performance", "fx", "news"):
+                    save(
+                        dst / (name + ".json"),
+                        [] if name in ("fx", "performance") else {},
+                    )
+                    if name == "performance":
+                        save(Path("preview/data") / path / "performance.json", [])
             os.chdir("preview")
             sample()
             os.chdir(tmp)

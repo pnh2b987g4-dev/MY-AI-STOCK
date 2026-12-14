@@ -1,8 +1,8 @@
-import sys, time, shutil, tempfile
+import sys, time, threading, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from collections import Counter
 import exchange_calendars as xc
-from collect import korea, usa, chart
+from collect import korea, usa, chart, domestic_chart
 from storage import *
 from scoring import analyze, normalize
 from performance import record
@@ -53,6 +53,8 @@ def run(m):
     prior = {r["ticker"]: r for r in before}
     deadline = time.monotonic() + 2100
 
+    limited = threading.Event()
+
     def collect(t):
         if time.monotonic() > deadline:
             return
@@ -60,10 +62,28 @@ def run(m):
         code = a["ticker"]
         try:
             cached = read(history(m, code), [])
+            a["priceSource"] = prior.get(code, {}).get("priceSource", "야후 파이낸스")
             if cached and cached[-1][0] == day:
                 bars = cached
             else:
-                recent = chart(t, "1mo" if cached else "5y")
+                if limited.is_set():
+                    return "호출 제한"
+                if a["priceSource"] != "야후 파이낸스":
+                    cached = []
+                try:
+                    recent = chart(t, "1mo" if cached else "5y")
+                    a["priceSource"] = "야후 파이낸스"
+                    if m == "KR" and recent[-1][0] < day and not a.get("halted"):
+                        raise ValueError()
+                except Exception as exc:
+                    if getattr(getattr(exc, "response", None), "status_code", 0) == 429:
+                        limited.set()
+                        return "호출 제한"
+                    if m != "KR":
+                        raise
+                    recent = domestic_chart(t)
+                    a["priceSource"] = "네이버 금융"
+                    cached = []
                 if cached:
                     overlaps = {x[0]: x for x in recent}
                     last = cached[-1]
@@ -102,6 +122,8 @@ def run(m):
         rows.sort(
             key=lambda r: prior.get(r["ticker"], {}).get("score") or 0, reverse=True
         )
+        if not any(r.get("date") == day for r in rows):
+            raise ValueError("거래일 누락")
         refresh(m, rows)
         normalize(rows)
         current = {r["ticker"] for r in rows}
@@ -146,7 +168,7 @@ def merge():
     for m in INDEX:
         a = read(folder(m) / "latest.json", {})
         rows.extend(
-            a.get("results", [r for r in data.get("results", []) if r["market"] == m])
+            a.get("results") or [r for r in data.get("results", []) if r["market"] == m]
         )
         dates[m] = a.get(
             "updated_at",
