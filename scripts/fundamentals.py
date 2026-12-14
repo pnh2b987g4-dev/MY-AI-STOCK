@@ -34,13 +34,18 @@ def refresh(m, rows):
                 for k in keys
                 if isinstance(info.get(k), (int, float)) and math.isfinite(info[k])
             }
-            if not facts:
-                raise ValueError()
             if etf:
                 if info.get("navPrice"):
                     facts["premium"] = abs(r["price"] / info["navPrice"] - 1)
                 if info.get("category"):
                     facts["category"] = info["category"]
+                try:
+                    holdings = asset.funds_data.top_holdings["Holding Percent"]
+                    top = float(holdings.sum())
+                    if len(holdings) == 10 and 0 < top <= 1:
+                        facts["diversity"] = 1 - top
+                except Exception:
+                    pass
             else:
                 if info.get("industry"):
                     facts["sector"] = info["industry"]
@@ -55,6 +60,8 @@ def refresh(m, rows):
                             facts[k] = float(a / b - 1)
                 except Exception:
                     pass
+            if not facts:
+                raise ValueError()
             cache[t] = dict(facts, ts=int(time.time()))
         except Exception:
             errors += 1

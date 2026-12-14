@@ -1,0 +1,38 @@
+name: 사이트 게시
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['index.html', 'css/**', 'js/**', 'config/**', 'data/**']
+  workflow_run:
+    workflows: ['한국 주식 자동 갱신', '미국 주식 자동 갱신', '뉴스 자동 갱신', '추천 성과 자동 갱신', '시장 분석 실행']
+    branches: [main]
+    types: [completed]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - run: |
+          mkdir public
+          cp -R index.html css js config data public/
+          test "$(du -sk public | cut -f1)" -lt 950000
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+      - id: deploy
+        uses: actions/deploy-pages@v4

@@ -1,5 +1,6 @@
 const factsLabels = {
   marketCap: "시가총액",
+  diversity: "상위 10개 외 보유 비중",
   totalAssets: "순자산",
   netExpenseRatio: "보수율",
   category: "분류",

@@ -30,3 +30,49 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(a["level"], "기술")
         self.assertIsNone(a["scores"][3])
         self.assertIsNone(analyze(r, bars[:3], {})["score"])
+
+
+class Safety(unittest.TestCase):
+    def test_migration(self):
+        from storage import save, read
+        from daily_screen import merge
+        import tempfile, os
+        from contextlib import chdir
+
+        with tempfile.TemporaryDirectory() as tmp, chdir(tmp):
+            save(
+                "data/latest.json",
+                {
+                    "updated_at": "2026-01-01",
+                    "results": [{"market": "US", "ticker": "AAPL", "score": 42}],
+                },
+            )
+            save("data/us/latest.json", {})
+            save(
+                "data/kr/latest.json",
+                {
+                    "updated_at": "2026-01-02",
+                    "results": [{"market": "KR", "ticker": "005930", "score": 60}],
+                },
+            )
+            merge()
+            a = read("data/latest.json")
+            self.assertEqual([x["ticker"] for x in a["results"]], ["005930", "AAPL"])
+            self.assertEqual(a["updated_by_market"]["US"], "2026-01-01")
+
+    def test_guard_risk(self):
+        from storage import eligible
+
+        r = {"score": 90, "scores": [None, [90, 90, 90, 80]]}
+        self.assertFalse(eligible(r))
+        r["scores"][1][-1] = 79.9
+        self.assertTrue(eligible(r))
+        self.assertFalse(eligible(dict(r, stale=True)))
+
+    def test_calendar(self):
+        import exchange_calendars as xc
+
+        c = xc.get_calendar("XNYS")
+        self.assertEqual(c.next_open("2026-07-03 00:00+00:00").hour, 13)
+        self.assertEqual(c.next_open("2026-12-25 00:00+00:00").hour, 14)
+        self.assertEqual(c.next_open("2026-12-25 00:00+00:00").day, 28)

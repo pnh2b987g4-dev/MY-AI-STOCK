@@ -24,6 +24,7 @@ def record(m, rows, at):
                     name=r["name"],
                     ticker=r["ticker"],
                     price=r["price"],
+                    source=r.get("priceSource"),
                     score=r["score"],
                     scores=r["scores"][1],
                     profile="균형형",
@@ -75,7 +76,13 @@ def update(m):
     indices = {
         k: {b[0]: b for b in a} for k, a in read(folder(m) / "bench.json", {}).items()
     }
+    sources = {
+        r["ticker"]: r.get("priceSource")
+        for r in read(folder(m) / "latest.json", {}).get("results", [])
+    }
     for r in records:
+        if r.get("source") != sources.get(r["ticker"]):
+            continue
         if "60" in r["results"]:
             continue
         start = cal.next_open(r["time"]).date()

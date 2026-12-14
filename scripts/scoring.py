@@ -219,7 +219,11 @@ def normalize(rows):
         if not any(r.get("raw", [])):
             r["level"] = "보류"
             continue
-        key = (r["market"], r["kind"], r.get("sector") or ("ETF" if etf else None))
+        key = (
+            r["market"],
+            r["kind"],
+            (f.get("category") or "ETF") if etf else r.get("sector"),
+        )
         groups.setdefault(key, []).append(r)
     for (_, kind, sector), group in groups.items():
         etf = kind == "ETF"
@@ -246,6 +250,8 @@ def normalize(rows):
                     else rank
                 )
             r["ranks"] = {k: clip(v) for k, v in ranks.items()}
+            if r["level"] == "완전" and len(ranks) < len(fields):
+                r["level"] = "부분"
             r["scores"] = []
             for s, w in zip(r.pop("raw"), CFG["financeWeights"]):
                 if not s:
