@@ -166,7 +166,9 @@ function render() {
   document.body.classList.toggle("dark", !!state.dark);
   $("nav").innerHTML = buttons(pages, "page", state.page);
   save();
-  if (state.page === 0) main.innerHTML = home();
+  statusLine();
+  if (state.page === 6) main.innerHTML = isaView();
+  if (state.page === 0) main.innerHTML = isaView(true) + home();
   if ([1, 2].includes(state.page)) {
     main.innerHTML =
       "<h1>" +
@@ -208,6 +210,23 @@ document.addEventListener("click", (e) => {
   if (!b || !cfg) return;
   const d = b.dataset,
     p = state[state.m];
+  if (b.id === "refresh") {
+    b.disabled = true;
+    b.textContent = "확인 중…";
+    location.reload();
+    return;
+  }
+  if (b.id === "simple") {
+    state.expanded = !state.expanded;
+    save();
+    statusLine();
+    return;
+  }
+  if (d.basket != null) {
+    state.basket = +d.basket;
+    render();
+    return;
+  }
   if (b.id === "close") return $("dialog").close();
   if (b.id === "theme") {
     state.dark = !state.dark;
@@ -347,6 +366,7 @@ async function start() {
   );
   fxBars = await json("data/us/fx.json").catch(() => null);
   fx = fxBars?.at(-1)?.[4];
+  checkedAt = Date.now();
   render();
 }
 start().catch(() => {

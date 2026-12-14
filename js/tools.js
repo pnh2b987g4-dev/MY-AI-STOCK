@@ -60,7 +60,7 @@ function weighted(v, w) {
   );
 }
 async function json(path) {
-  const res = await fetch(path);
+  const res = await fetch(path + "?v=" + Date.now(), { cache: "no-store" });
   if (!res.ok) throw Error(res.status);
   if (path.endsWith(".gz")) {
     const b = await res.arrayBuffer();

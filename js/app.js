@@ -5,6 +5,7 @@ const pages = [
     "관심 종목",
     "추천 성과",
     "설정",
+    "ISA ETF",
   ],
   markets = ["KR", "US"],
   main = $("main");
@@ -350,7 +351,12 @@ function stats(m) {
   const stats = {
     "수집 종목": num(rows.length),
     "상승 / 하락 / 보합": [1, -1, 0]
-      .map((s) => num(rows.filter((r) => r.change!=null && Math.sign(r.change) === s).length))
+      .map((s) =>
+        num(
+          rows.filter((r) => r.change != null && Math.sign(r.change) === s)
+            .length,
+        ),
+      )
       .join(" / "),
     "80점 이상": values.length
       ? num(values.filter((r) => r.score >= 80).length)
