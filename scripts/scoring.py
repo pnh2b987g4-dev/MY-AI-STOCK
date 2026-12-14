@@ -28,6 +28,19 @@ def ema(p, n):
 
 def analyze(row, bars, benchmark):
     day, o, h, l, last, v, _ = bars[-1]
+    if len(bars) == 1:
+        return dict(
+            row,
+            date=day,
+            price=last,
+            volume=v,
+            value=round(v * last),
+            previous_price=None,
+            change=None,
+            change_pct=None,
+            signal="보류",
+            score=None,
+        )
     prev = bars[-2][4]
     r = dict(
         row,

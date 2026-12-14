@@ -105,8 +105,27 @@ def run(m):
                     else:
                         recent = [x for x in cached if x[0] < recent[0][0]] + recent
                 bars = [x for x in recent if x[0] <= day][-1265:]
-            if len(bars) < 2 or bars[-1][0] != day and not a.get("halted"):
+            if (
+                m == "KR"
+                and not cached
+                and len(bars) < 60
+                and a["priceSource"] == "야후 파이낸스"
+                and not domestic_limited.is_set()
+            ):
+                try:
+                    alternative = [b for b in domestic_chart(t) if b[0] <= day]
+                    if len(alternative) > len(bars) and (
+                        not bars or alternative[-1][0] >= bars[-1][0]
+                    ):
+                        bars = alternative
+                        a["priceSource"] = "네이버 금융"
+                except Exception as err:
+                    if getattr(getattr(err, "response", None), "status_code", 0) == 429:
+                        domestic_limited.set()
+            if not bars or bars[-1][0] < prior.get(code, {}).get("date", ""):
                 return
+            if bars[-1][0] != day:
+                a["stale"] = True
             index = (
                 a["exchange"]
                 if a["exchange"] in bench
@@ -131,7 +150,7 @@ def run(m):
                 else:
                     failures[result] += 1
         print(m, "목록", len(symbols), "시세", len(rows), "실패", failures)
-        fresh = len(rows)
+        fresh = sum(not r.get("stale") for r in rows)
         if not valid(m, fresh, len(before), len(symbols)):
             raise ValueError("시세 급감")
         rows.sort(
@@ -140,7 +159,11 @@ def run(m):
         if not any(r.get("date") == day for r in rows):
             raise ValueError("거래일 누락")
         refresh(m, rows)
-        normalize(rows)
+        normalize([r for r in rows if not r.get("stale")])
+        for r in rows:
+            if r.get("stale"):
+                r.pop("raw", None)
+                r.update(level="보류", score=None, signal="보류")
         current = {r["ticker"] for r in rows}
         listed = {a["ticker"] for a in symbols.values()}
         for r in rows:

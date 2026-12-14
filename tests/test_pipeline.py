@@ -76,3 +76,16 @@ class Safety(unittest.TestCase):
         self.assertEqual(c.next_open("2026-07-03 00:00+00:00").hour, 13)
         self.assertEqual(c.next_open("2026-12-25 00:00+00:00").hour, 14)
         self.assertEqual(c.next_open("2026-12-25 00:00+00:00").day, 28)
+
+
+class Listing(unittest.TestCase):
+    def test_first_day(self):
+        a = analyze(
+            item("KR", "123456", "검증", "KOSPI", False, "검증"),
+            [["2026-12-14", 10, 12, 9, 11, 50, None]],
+            {},
+        )
+        normalize([a])
+        self.assertIsNone(a["change"])
+        self.assertIsNone(a["score"])
+        self.assertEqual(a["level"], "보류")
