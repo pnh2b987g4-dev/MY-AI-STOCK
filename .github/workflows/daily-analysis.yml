@@ -1,4 +1,3 @@
-
 name: Daily stock analysis
 
 on:
@@ -12,6 +11,7 @@ permissions:
 jobs:
   analyze:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
@@ -33,5 +33,8 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add data/latest.json
-          git diff --cached --quiet || git commit -m 'Update daily stock analysis'
-          git push
+          if ! git diff --cached --quiet; then
+            git commit -m 'Update daily stock analysis'
+            git pull --rebase origin main
+            git push
+          fi
