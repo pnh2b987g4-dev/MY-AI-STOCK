@@ -6,6 +6,10 @@ from storage import *
 from fundamentals import rotate
 
 
+PRIORITY = {"005930": "삼성전자", "003490": "대한항공", "000660": "SK하이닉스",
+            "AAPL": "애플", "NVDA": "엔비디아", "TSLA": "테슬라"}
+
+
 def news(r):
     kr = r["market"] == "KR"
     name = re.split(r" - | Inc\b| Corporation\b| Co\.|,| Common Stock", r["name"])[
@@ -13,11 +17,14 @@ def news(r):
     ].strip()
     if len(name) < 2:
         name = r["name"]
+    if r["ticker"] in PRIORITY:
+        name = PRIORITY[r["ticker"]]
+        kr = True
     lang = "ko" if kr else "en"
     country = "KR" if kr else "US"
     params = urlencode(
         dict(
-            q='"' + name + '" ' + ("주가" if kr else "stock") + " when:7d",
+            q='"' + name + '" ' + ("" if kr else "stock") + " when:7d",
             hl=lang,
             gl=country,
             ceid=country + ":" + lang,
@@ -35,6 +42,7 @@ def news(r):
         at = parsedate_to_datetime(x.findtext("pubDate"))
         if (
             name.casefold() not in title.casefold()
+            or (name == "대한항공" and re.search("배구|포토|스파이크|세트 승|V리그|블로킹", title))
             or key in seen
             or urlsplit(url).scheme not in ["http", "https"]
             or not 0 <= time.time() - at.timestamp() < 604800
@@ -77,7 +85,13 @@ def update(m):
     path = folder(m) / "news.json"
     cache = read(path, {})
     rows = read(folder(m) / "latest.json", {}).get("results", [])
-    for r in rotate([a for a in rows if eligible(a)], 0)[:10] + rotate(rows, 30)[10:]:
+    if not rows:
+        rows = [a for a in read(folder(m).parent / "latest.json", {}).get("results", [])
+                if a["market"] == m]
+    selected = [a for a in rows if a["ticker"] in PRIORITY]
+    selected += [a for a in rows if a.get("scores") and eligible(a)][:10]
+    selected += rotate(rows, 30)[10:]
+    for r in {a["ticker"]: a for a in selected}.values():
         t = r["ticker"]
         try:
             cache[t] = dict(items=news(r), updated=now())
@@ -91,3 +105,4 @@ def update(m):
 if __name__ == "__main__":
     for m in ("KR", "US"):
         update(m)
+
