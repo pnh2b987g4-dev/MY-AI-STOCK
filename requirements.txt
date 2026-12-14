@@ -1,4 +1,5 @@
 pandas>=2.2.0
 yfinance>=0.2.50
+requests>=2.31.0
 pykrx>=1.0.48
-finance-datareader
+finance-datareader>=0.9.50
