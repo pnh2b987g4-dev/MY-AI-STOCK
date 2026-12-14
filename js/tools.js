@@ -55,7 +55,7 @@ function weighted(v, w) {
     return null;
   return (
     Math.round(
-      v.reduce((a, x, i) => a + (i === 3 ? 100 - x : x) * w[i], 0) / 10,
+      1e-9 + v.reduce((a, x, i) => a + (i === 3 ? 100 - x : x) * w[i], 0) / 10,
     ) / 10
   );
 }
@@ -225,4 +225,64 @@ function explain(r) {
       "일일 배율을 추종하는 상품은 복리 효과로 장기 성과가 지수 누적 등락의 단순 배율과 달라질 수 있습니다.",
     );
   return `<h2>규칙 기반 자동 분석</h2>${esc(r.signal)} · 20거래일 수익률 ${pct(r.return20_pct)} · 위험도 ${risk(r.risk)}<h3>긍정 요인</h3>${pos.join(" · ") || "확인된 근거 없음"}<h3>주의사항</h3>${neg.join(" · ") || "추가 경고 없음"}<small>${esc(r.level)} 평가 · 충족률 ${num(r.coverage)}% · 누락된 지표는 반영하지 않습니다. 충족률은 상승 확률과 무관합니다.</small>`;
+}
+
+// 기기에 이미 설치된 번역 모델만 사용한다.
+async function translateTitles(feed) {
+  if (!feed.querySelector("a") || !globalThis.Translator) return;
+  const options = { sourceLanguage: "en", targetLanguage: "ko" };
+  let translator;
+  try {
+    if ((await Translator.availability(options)) !== "available") return;
+    translator = await Translator.create(options);
+    for (const link of feed.querySelectorAll("a")) {
+      if (!feed.isConnected) break;
+      const title = await translator.translate(link.textContent);
+      const line = document.createElement("small");
+      line.textContent = "기기 번역 · " + title;
+      link.after(line);
+    }
+  } catch {
+    // 번역을 지원하지 않는 브라우저에서는 원제만 표시한다.
+  } finally {
+    translator?.destroy();
+  }
+}
+
+function fitSummary(r) {
+  if (
+    !r.scores ||
+    r.halted ||
+    r.stale ||
+    r.watch ||
+    r.risk == null ||
+    r.risk >= 80
+  )
+    return "성향·기간 비교 보류";
+  const best = (items) =>
+    items.filter(([, v]) => v != null).sort((a, b) => b[1] - a[1])[0];
+  const profile = best(
+    Object.entries(cfg.profiles).map(([k, w]) => [
+      k,
+      weighted([r.rec, r.profit, r.stable, r.risk], w),
+    ]),
+  );
+  const duration = best(
+    Object.keys(cfg.periods).map((k, i) => [
+      k,
+      weighted(r.scores[i], weights(state[r.market])),
+    ]),
+  );
+  if (!profile || !duration) return "성향·기간 비교 보류";
+  return (
+    "현재 기간에서 점수가 가장 높은 성향은 " +
+    esc(profile[0]) +
+    "(" +
+    point(profile[1]) +
+    ")입니다. 선택한 성향에서는 " +
+    esc(duration[0]) +
+    "(" +
+    point(duration[1]) +
+    ") 점수가 가장 높습니다."
+  );
 }

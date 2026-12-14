@@ -158,6 +158,14 @@ function score(m) {
     const v = r.scores?.[p.period ?? 1];
     [r.rec, r.profit, r.stable, r.risk] = v || [null, null, null, null];
     r.score = weighted(v, w);
+    if (r.scores)
+      r.signal = !v
+        ? "보류"
+        : r.rec >= 70
+          ? "상승 추세"
+          : r.rec < 45
+            ? "주의"
+            : "중립";
   }
 }
 function compare(k, asc) {
@@ -315,7 +323,11 @@ function list() {
       .filter((r) => filter(r, p))
       .sort(
         compare(
-          Object.hasOwn(sortFields, p.sort) ? p.sort : "score",
+          (p.sort == null || p.sort === "score") && data[state.m].fallback
+            ? "legacy"
+            : Object.hasOwn(sortFields, p.sort)
+              ? p.sort
+              : "score",
           p.asc === "1",
         ),
       );

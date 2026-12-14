@@ -9,7 +9,7 @@ CFG = json.loads(
 
 
 def clip(x):
-    return round(float(min(100, max(0, x))), 1)
+    return math.floor(float(min(100, max(0, x))) * 10 + 0.5 + 1e-9) / 10
 
 
 def total(s, w):

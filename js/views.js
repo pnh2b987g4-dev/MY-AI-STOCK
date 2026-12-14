@@ -64,7 +64,7 @@ function detail(r) {
      const v = [r.rec, r.profit, r.stable, r.risk][i];
      return `<details><summary>${s} ${point(v)} · ${w[i]}% ${i === 3 ? "역점수" : ""}<progress value="${v || 0}" max="100" style="${i === 3 ? "accent-color:#da4954" : ""}"></progress></summary>${reasons[i]}<small>${i === 0 ? technical : facts}</small></details>`;
    })
-   .join("")}${explain(r)}</section>
+   .join("")}${explain(r)}<p>${fitSummary(r)}</p></section>
  <section id="graph">차트 로딩 중…</section><section><h2>기술적 분석</h2>${technical}<small>${esc(r.source)} · ${esc(r.priceSource)} · ${r.adjusted ? "지표는 조정 종가" : "조정 미확인"} · 차트는 공급원 일봉</small><h2>${r.kind === "ETF" ? "ETF 정보" : "재무 분석"}</h2>${esc(r.sector)} ${facts}<small>수집 ${r.facts?.ts ? date(r.facts.ts * 1000) : "미수집"} · 비교군 3개 미만이면 재무 순위 미반영</small></section>
  <section><h2>관련 뉴스</h2><div id="feed">로딩 중…</div></section><section id="calc"></section>`;
   const modal = $("dialog");
@@ -72,17 +72,22 @@ function detail(r) {
   modal.scrollTop = 0;
   calculator(r);
   const root = "data/" + m.toLowerCase() + "/";
-  json(root + "history/" + encodeURIComponent(r.ticker) + ".json.gz")
-    .then((b) => {
-      if (token === id) chart(b);
-    })
-    .catch(() => {
-      if (token === id)
-        $("#graph").textContent = "일봉 자료를 불러올 수 없습니다.";
-    });
+  if (!r.date) $("#graph").textContent = "기존 데이터에 일봉이 없습니다.";
+  else
+    json(root + "history/" + encodeURIComponent(r.ticker) + ".json.gz")
+      .then((b) => {
+        if (token === id) chart(b);
+      })
+      .catch(() => {
+        if (token === id)
+          $("#graph").textContent = "일봉 자료를 불러올 수 없습니다.";
+      });
   json(root + "news.json")
     .then((n) => {
-      if (token === id) $("#feed").innerHTML = newsBlock(n[r.ticker]);
+      if (token === id) {
+        $("#feed").innerHTML = newsBlock(n[r.ticker]);
+        if (m === "US") translateTitles($("#feed"));
+      }
     })
     .catch((e) => {
       if (token === id)
@@ -168,6 +173,12 @@ function render() {
       pages[state.page] +
       "</h1>" +
       stats(m) +
+      '<div class="grid">' +
+      Object.entries(data[m].indices || {})
+        .map(([k, b]) => tile(esc(k), b))
+        .join("") +
+      (m === "US" ? tile("원/달러", fxBars) : "") +
+      "</div>" +
       controls(m, p) +
       '<section id="results"></section>';
     list();
