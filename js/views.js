@@ -169,6 +169,8 @@ function detail(r) {
     `<small>${esc(r.exchange || m)} · ${esc(r.ticker)} · ${esc(r.date || "가격 기준일 미제공")}</small><h1>${esc(r.name)} ${star(r)}</h1><strong>${money(r.price, m)}</strong> <span class="${tone(r.change)}">${num(r.change)} (${pct(r.change_pct)})</span> ${m === "US" && fx ? "약 " + money(r.price * fx, "KR") : ""}
  <section class="stock-news"><h2>종목 뉴스</h2><div id="feed" aria-live="polite">뉴스 불러오는 중…</div></section>
  ${plainSummary(r)}
+ ${timingPanel(r)}
+ ${holdingPanel(r)}
  <section><div class="bar"><div class="gauge" style="--pct:${r.score || 0}%"><b>${point(r.score)}</b></div><div>종합 ${grade(r.score)}<small>${esc(p.profile || "균형형")} · ${esc(Object.keys(cfg.periods)[p.period ?? 1])}</small>${r.legacy != null ? "이전 점수 " + point(r.legacy) : ""}</div></div>
  ${labels
    .map((s, i) => {
@@ -270,6 +272,9 @@ function render() {
   save();
   statusLine();
   if (state.page === 6) main.innerHTML = isaView();
+  if (state.page === 7) main.innerHTML = portfolioPage();
+  if (state.page === 8) main.innerHTML = timingPage();
+  if (state.page === 9) main.innerHTML = beginnerPage();
   if (state.page === 0) main.innerHTML = isaView(true) + home();
   if ([1, 2].includes(state.page)) {
     main.innerHTML =
