@@ -26,6 +26,85 @@ def ema(p, n):
     return v
 
 
+def entry_analysis(row, bars, p, moving, rsi, volume_ratio, risk):
+    """Price-location study based on observed OHLC, not an order or probability."""
+    if len(bars) < 60 or any(row.get(k) for k in ("halted", "watch", "lever", "inverse")):
+        return None
+    if not all(np.isfinite(x[1:6]).all() and x[4] > 0 for x in bars[-60:]):
+        return None
+    latest = float(bars[-1][4])
+    zones = {}
+    for days in (20, 60, 120, 252):
+        if len(bars) < days:
+            continue
+        recent = bars[-days:]
+        low = min(float(x[3]) for x in recent)
+        high = max(float(x[2]) for x in recent)
+        zones[str(days)] = {
+            "low": round(low, 5),
+            "high": round(high, 5),
+            "position": round(max(0, min(100, 100 * (latest - low) / (high - low))), 1)
+            if high > low else None,
+        }
+    if not zones.get("60") or zones["60"]["position"] is None:
+        return None
+    # True range measures daily volatility without forecasting direction.
+    ranges = [
+        max(float(bars[i][2]) - float(bars[i][3]),
+            abs(float(bars[i][2]) - float(bars[i - 1][4])),
+            abs(float(bars[i][3]) - float(bars[i - 1][4])))
+        for i in range(len(bars) - 14, len(bars))
+    ]
+    atr = float(st.mean(ranges))
+    if not math.isfinite(atr) or atr <= 0:
+        return None
+    loc = zones["60"]
+    pos = loc["position"]
+    upside = max(0, loc["high"] - latest)
+    downside = max(0, latest - loc["low"])
+    rr = upside / downside if downside > 0 and upside > 0 else None
+    trend = p[-1] >= moving["20"] and moving["20"] > moving["50"]
+    # The last 10 points represent known risk flags; news is deliberately unscored
+    # because headline sentiment is not a verified numeric causal signal.
+    factors = [
+        25 if trend else 12.5 if p[-1] >= moving["20"] else 0,
+        20 if 20 <= pos <= 60 else 10 if pos < 80 else 0,
+        15 if rsi is not None and 35 <= rsi <= 60 else
+        7.5 if rsi is not None and 25 <= rsi < 70 else 0,
+        15 if volume_ratio >= 1 and not row.get("thin") else
+        7.5 if volume_ratio >= 0.5 and not row.get("thin") else 0,
+        15 if rr is not None and rr >= 2 else 7.5 if rr is not None and rr >= 1 else 0,
+        0 if risk >= 80 or row.get("thin") or row.get("penny") else 5 if risk >= 60 else 10,
+    ]
+    timing = clip(sum(factors))
+    if pos >= 90:
+        timing = min(timing, 45)
+    if risk >= 80 or row.get("thin"):
+        timing = min(timing, 35)
+    levels = None
+    if upside > 0 and downside > 0 and loc["low"] > 0:
+        levels = {
+            "buy1": round(max(loc["low"], latest - 0.5 * atr), 5),
+            "buy2": round(max(loc["low"], latest - atr), 5),
+            "target1": round(min(loc["high"], latest + atr), 5),
+            "target2": round(loc["high"], 5),
+            "stop": round(max(0, loc["low"] - 0.5 * atr), 5),
+        }
+    return {
+        "position": zones,
+        "atr14": round(atr, 5),
+        "timing": timing,
+        "timingFactors": factors,
+        "levels": levels,
+        "rewardRisk": round(rr, 2) if rr is not None else None,
+        "confidence": "높음" if len(bars) >= 252 and risk < 60
+                      else "보통" if len(bars) >= 120 else "낮음",
+        "method": "60거래일 지지·저항과 ATR14을 활용한 가상 가격 관찰 구간",
+        "newsScored": False,
+        "trainingOnly": True,
+    }
+
+
 def analyze(row, bars, benchmark):
     day, o, h, l, last, v, _ = bars[-1]
     if len(bars) == 1:
@@ -130,6 +209,8 @@ def analyze(row, bars, benchmark):
     if defense is not None:
         stability.append(defense)
     stable = clip(st.mean(stability))
+    entry_row = dict(row, thin=thin, penny=r['penny'])
+    timing = entry_analysis(entry_row, bars, p, ma, rsi, ratio, risk)
     signals = []
     for short, long, n, m in CFG["periods"].values():
         if (
@@ -191,6 +272,7 @@ def analyze(row, bars, benchmark):
         thin=thin,
         surge=surge,
         raw=signals,
+        timing=timing,
     )
 
 
