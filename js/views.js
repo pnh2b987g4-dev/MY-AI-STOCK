@@ -226,7 +226,7 @@ function settings() {
 }
 async function performanceView(id) {
   const m = state.m;
-  main.innerHTML = `<h1>추천 성과</h1><div class="bar">${buttons(["한국", "미국"], "perf", markets.indexOf(m))}${select("days", "거래일", opts([1, 5, 10, 20, 60]), state[m].days || 5)}</div><p>균형형 단기 · 기록 후 첫 정규장 시가부터 해당 거래일 종가까지 · 세금, 비용, 환율, 배당 제외 · 미확정은 집계 제외</p><section id="report">로딩 중…</section>`;
+  main.innerHTML = `<h1>추천 성과</h1><div class="bar">${buttons(["한국", "미국"], "perf", markets.indexOf(m))}${select("days", "거래일", opts([1, 3, 5, 7, 10, 14, 20, 30, 60]), state[m].days || 5)}</div><p>균형형 단기 · 기록 후 첫 정규장 시가부터 해당 거래일 종가까지 · 기본 수익률은 세금, 비용, 환율, 배당 제외 · 미확정은 집계 제외 · 비용 예시는 매수/매도 각각 0.1% 가정</p><section id="report">로딩 중…</section>`;
   try {
     const records = await json("data/" + m.toLowerCase() + "/performance.json");
     if (id !== token) return;
@@ -239,7 +239,9 @@ async function performanceView(id) {
             a = done.map((r) => r.ret).sort((x, y) => x - y),
             i = Math.floor(a.length / 2);
           if (!rows.length) return "";
-          return `<h2>${l} 평가 · 확정 ${a.length}건</h2>${a.length ? `상승 ${pct((100 * a.filter((x) => x > 0).length) / a.length)} · 하락 ${pct((100 * a.filter((x) => x < 0).length) / a.length)} · 평균 ${pct(avg(a))} · 중앙값 ${pct(a.length % 2 ? a[i] : (a[i] + a[i - 1]) / 2)} · 최고 ${pct(a.at(-1))} · 최저 ${pct(a[0])} · 최대 낙폭 ${pct(Math.min(...done.map((r) => r.mdd)))}` : ""}${rows
+          const losses=a.filter(x=>x<0), net=done.map(x=>x.net_example).filter(Number.isFinite), targets=done.filter(x=>typeof x.target_hit==="boolean"), stops=done.filter(x=>typeof x.stop_hit==="boolean");
+          const extra=`<p>전체 기록 ${rows.length}건 · 평균 손실 ${losses.length?pct(avg(losses)):"—"} · 비용 반영 예시 ${net.length?pct(avg(net)):"—"} · 목표 관찰 도달 ${targets.length?pct(100*targets.filter(x=>x.target_hit).length/targets.length):"—"} · 손절 관찰 도달 ${stops.length?pct(100*stops.filter(x=>x.stop_hit).length/stops.length):"—"}</p><small>일봉 내 두 기준에 모두 도달한 경우 순서는 알 수 없으며 실제 체결 성과가 아닙니다.</small>`;
+          return `<h2>${l} 평가 · 확정 ${a.length}건</h2>${extra}${a.length ? `상승 ${pct((100 * a.filter((x) => x > 0).length) / a.length)} · 하락 ${pct((100 * a.filter((x) => x < 0).length) / a.length)} · 평균 ${pct(avg(a))} · 중앙값 ${pct(a.length % 2 ? a[i] : (a[i] + a[i - 1]) / 2)} · 최고 ${pct(a.at(-1))} · 최저 ${pct(a[0])} · 최대 낙폭 ${pct(Math.min(...done.map((r) => r.mdd)))}` : ""}${rows
             .map(
               (r) =>
                 `<p>${date(r.time)} · ${r.rank}위 ${esc(r.name)} · ${point(r.score)}점 · 기준 ${money(r.price, m)} · 진입 ${money(r.entry, m)} · ${
