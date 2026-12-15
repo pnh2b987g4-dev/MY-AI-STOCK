@@ -44,7 +44,7 @@ function validate(a) {
     if (p?.q != null && typeof p.q !== "string") throw Error();
     if (p?.period != null && !["0", "1", "2", "3"].includes(String(p.period)))
       throw Error();
-    if (p?.days != null && ![1, 5, 10, 20, 60].includes(+p.days)) throw Error();
+    if (p?.days != null && ![1, 3, 5, 7, 10, 14, 20, 30, 60].includes(+p.days)) throw Error();
     if (
       p?.quick != null &&
       (!Number.isInteger(p.quick) || p.quick < 0 || p.quick > 8)
