@@ -112,9 +112,10 @@ def update(m):
         rows = [a for a in read(folder(m).parent / "latest.json", {}).get("results", [])
                 if a["market"] == m]
     selected = select_rows(rows, cache)
+    attempted = 0
     success = 0
     blocked = False
-    for r in selected:
+    for attempted, r in enumerate(selected, start=1):
         t = r["ticker"]
         try:
             cache[t] = dict(items=news(r), updated=now())
@@ -130,7 +131,7 @@ def update(m):
         time.sleep(1)
     if rows:
         save(path, cache)
-    print(f"{m} news: {success}/{len(selected)} requests succeeded", flush=True)
+    print(f"{m} news: {success}/{attempted} tickers succeeded, {len(selected) - attempted} skipped", flush=True)
     return not blocked
 
 
