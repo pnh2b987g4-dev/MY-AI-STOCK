@@ -19,7 +19,7 @@ function plainSummary(r){
  return `<section><h2>한눈에 보는 주가</h2>
  <p>직전 거래일 대비 ${move(r.change_pct)}. 최근 20거래일 동안은 ${move(month)}.${relative}</p>
  <p><b>주의할 점</b> · ${caution}</p>
- <small>종합 점수는 상승 확률이 아니며 아래 기사는 점수에 포함되지 않아요.</small></section>`;
+ <small>종합점수는 상승 확률이 아니며 뉴스는 점수에 포함되지 않아요.</small></section>`;
 }
 function storyGuide(title,r){
  const rules=[
@@ -36,15 +36,35 @@ function storyGuide(title,r){
  (r.id==="KR:003490"?"승객이 늘어도 운임이 낮아지거나 항공유 값이 오르면 남는 돈은 줄 수 있어요.":
  "이 제목만으로 회사의 이익이 늘거나 줄지는 알기 어려워요.");
 }
-function showStories(r,n){
- const list=(n?.items||[]).filter(x=>/^https:\/\//i.test(x.url)&&Date.now()-Date.parse(x.at)<7*86400000&&Date.parse(x.at)<=Date.now());
- const q=encodeURIComponent((r.market==="US" && aliases[r.id] || r.name)+" 주식");
- const head=n?.failed?"수집 실패 · 이전 기사만 표시":!n?"아직 수집하지 않은 종목입니다.":!list.length?"저장된 최근 7일 기사가 없습니다.":"최근 7일 · 제목을 누르면 기사가 열립니다.";
- $("#feed").innerHTML=`<small>${head} 갱신 ${date(n?.updated)} (한국 시간)</small>
- ${list.map(x=>`<p><a target="_blank" rel="noopener noreferrer" href="${esc(x.url)}"><b>${esc(x.title)}</b></a>
- <small>${esc(x.source)} · ${date(x.at)}</small>${storyGuide(x.title,r)}</p>`).join("")}
- <a target="_blank" rel="noopener noreferrer" href="https://news.google.com/search?q=${q}&hl=ko&gl=KR&ceid=KR:ko">이 종목 뉴스 더 찾기 ↗</a>`;
- if(r.market==="US" && list.length && !/[가-힣]/.test(list[0].title)) translateTitles($("#feed"));
+function showStories(r, n) {
+  const feed = $("#feed");
+  const asOf = Date.now();
+  const publishedAt = (item) => Date.parse(item?.at);
+  const seen = new Set();
+  const list = (Array.isArray(n?.items) ? n.items : [])
+    .filter((item) => typeof item?.title === "string" && item.title.trim() &&
+      /^https:\/\//i.test(item.url) && asOf - publishedAt(item) >= 0 &&
+      asOf - publishedAt(item) < 7 * 86400000)
+    .sort((a, b) => publishedAt(b) - publishedAt(a))
+    .filter((item) => {
+      const key = item.title.trim().toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  const status = n?.failed
+    ? list.length ? "최근 수집에 실패해 이전에 저장한 기사를 보여줘요." : "뉴스를 불러오지 못했어요."
+    : !n ? "아직 이 종목의 뉴스를 수집하지 않았어요."
+    : !list.length ? "최근 7일 내 수집된 기사가 없어요." : "최근 7일 · 최신순";
+  feed.innerHTML = `<small>${status}${n?.updated ? " · 마지막 수집 " + date(n.updated) + " (한국 시간)" : ""}</small>
+  ${list.length ? `<ul class="stock-news-list">${list.map((item) => `
+    <li class="stock-news-item">
+      <a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">
+        <b>${esc(item.title)}</b><span class="stock-news-arrow" aria-hidden="true">↗</span>
+      </a>
+      <small>${esc(item.source || "출처 미표기")} · ${date(item.at)}</small>
+    </li>`).join("")}</ul>` : ""}`;
+  if (r.market === "US" && list.length && !/[가-힣]/.test(list[0].title)) translateTitles(feed);
 }
 const factsLabels = {
   marketCap: "시가총액",
@@ -147,8 +167,8 @@ function detail(r) {
       .join(" · ") || "자료 없음";
   $("article").innerHTML =
     `<small>${esc(r.exchange || m)} · ${esc(r.ticker)} · ${esc(r.date || "가격 기준일 미제공")}</small><h1>${esc(r.name)} ${star(r)}</h1><strong>${money(r.price, m)}</strong> <span class="${tone(r.change)}">${num(r.change)} (${pct(r.change_pct)})</span> ${m === "US" && fx ? "약 " + money(r.price * fx, "KR") : ""}
+ <section class="stock-news"><h2>종목 뉴스</h2><div id="feed" aria-live="polite">뉴스 불러오는 중…</div></section>
  ${plainSummary(r)}
- <section><h2>뉴스가 왜 중요할까요?</h2><small>기사 제목에 따른 일반 해설입니다. 주가가 움직인 원인으로 확인된 내용은 아닙니다.</small><div id="feed">로딩 중…</div></section>
  <section><div class="bar"><div class="gauge" style="--pct:${r.score || 0}%"><b>${point(r.score)}</b></div><div>종합 ${grade(r.score)}<small>${esc(p.profile || "균형형")} · ${esc(Object.keys(cfg.periods)[p.period ?? 1])}</small>${r.legacy != null ? "이전 점수 " + point(r.legacy) : ""}</div></div>
  ${labels
    .map((s, i) => {
