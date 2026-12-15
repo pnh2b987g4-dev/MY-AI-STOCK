@@ -6,6 +6,9 @@ const pages = [
     "추천 성과",
     "설정",
     "ISA ETF",
+    "내 포트폴리오",
+    "AI 추천",
+    "주식 첫걸음",
   ],
   markets = ["KR", "US"],
   main = $("main");
