@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['index.html', 'css/**', 'js/**', 'config/**', 'data/**']
+    paths: ['index.html', 'css/**', 'js/**', 'config/**', 'data/**', 'manifest.webmanifest', 'app-icons/**', '.github/workflows/pages.yml']
   workflow_run:
     workflows: ['한국 주식 자동 갱신', '미국 주식 자동 갱신', '뉴스 자동 갱신', '추천 성과 자동 갱신', '시장 분석 실행']
     branches: [main]
@@ -29,7 +29,9 @@ jobs:
           persist-credentials: false
       - run: |
           mkdir public
-          cp -R index.html css js config data public/
+          cp -R index.html css js config data manifest.webmanifest app-icons public/
+          test -s public/manifest.webmanifest
+          for size in 180 192 512; do test -s "public/app-icons/$size.png"; done
           test "$(du -sk public | cut -f1)" -lt 950000
       - uses: actions/upload-pages-artifact@v3
         with:
