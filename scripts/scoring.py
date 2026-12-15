@@ -63,11 +63,14 @@ def entry_analysis(row, bars, p, moving, rsi, volume_ratio, risk):
     upside = max(0, loc["high"] - latest)
     downside = max(0, latest - loc["low"])
     rr = upside / downside if downside > 0 and upside > 0 else None
-    trend = p[-1] >= moving["20"] and moving["20"] > moving["50"]
+    # Compare prices and averages on the same unadjusted basis for timing.
+    raw20 = st.mean(float(b[4]) for b in bars[-20:])
+    raw50 = st.mean(float(b[4]) for b in bars[-50:])
+    trend = latest >= raw20 and raw20 > raw50
     # The last 10 points represent known risk flags; news is deliberately unscored
     # because headline sentiment is not a verified numeric causal signal.
     factors = [
-        25 if trend else 12.5 if p[-1] >= moving["20"] else 0,
+        25 if trend else 12.5 if latest >= raw20 else 0,
         20 if 20 <= pos <= 60 else 10 if pos < 80 else 0,
         15 if rsi is not None and 35 <= rsi <= 60 else
         7.5 if rsi is not None and 25 <= rsi < 70 else 0,
