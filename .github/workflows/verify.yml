@@ -1,7 +1,9 @@
 name: 수집 검증
 on:
+  pull_request:
+    branches: [main]
   push:
-    branches: ['codex/stock-v2']
+    branches: [main, 'codex/stock-v2']
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,6 +20,11 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements.txt
       - run: python -m unittest discover tests
-      - run: pip install playwright && python -m playwright install chromium --only-shell
-      - run: BROWSER_TEST=1 python tests/live.py
-      - run: python tests/isa.py
+      - run: python -m compileall -q scripts tests
+      - run: for file in js/*.js; do node --input-type=module --check < "$file"; done
+      - if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/codex/stock-v2'
+        run: pip install playwright && python -m playwright install chromium --only-shell
+      - if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/codex/stock-v2'
+        run: BROWSER_TEST=1 python tests/live.py
+      - if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/codex/stock-v2'
+        run: python tests/isa.py
