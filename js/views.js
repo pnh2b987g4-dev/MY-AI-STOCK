@@ -71,11 +71,52 @@ const reasons = [
   "거래 발생일 비율, 평균가 이상 일수, 20일 상승 구간과 시장 하락기 방어력을 평균한 뒤 재무 순위를 반영합니다.",
   "연 변동성 × 0.6 + 낙폭 절댓값 × 0.55 + 하락 변동성 × 0.3에 베타, 급변, 유동성, 과열, 상품 구조, 재무 위험을 더합니다.",
 ];
+
+function scoreNotes(r, period) {
+  const [short, long, recent, longer] = period || [];
+  const a = r.ma?.[short], b = r.ma?.[long];
+  const trend = Number.isFinite(a) && Number.isFinite(b)
+    ? `최근 ${short}일 평균 주가가 ${long}일 평균보다 ${a > b ? "높아요" : a < b ? "낮아요" : "높지 않아요"}`
+    : "";
+  const momentum = Number.isFinite(r.macd)
+    ? r.macd > 0 ? "상승 추세 지표가 플러스예요" : "상승 추세 지표가 플러스는 아니에요"
+    : "";
+  const returns = [...new Set([recent, longer])]
+    .filter((n) => n && Number.isFinite(r.returns?.[n]))
+    .map((n) => `${n}거래일 ${pct(r.returns[n])}`);
+  const factors = [];
+  const add = (points, description) => {
+    if (Number.isFinite(points) && points > 0) factors.push([points, description]);
+  };
+  add(0.6 * (r.volatility_pct ?? NaN), `연환산 변동성 ${num(r.volatility_pct)}%`);
+  add(0.55 * Math.abs(r.mdd ?? NaN), `과거 고점 대비 최대 하락 폭 ${num(Math.abs(r.mdd ?? NaN))}%`);
+  add(0.3 * (r.downside ?? NaN), `하락 시 변동성 ${num(r.downside)}%`);
+  add(r.thin ? 15 : 0, "거래량·거래대금 부족");
+  add(r.penny ? 15 : 0, "낮은 주가");
+  add(r.surge ? 10 : 0, "최근 5거래일 급등");
+  add(r.lever ? 20 : 0, "레버리지 상품");
+  add(r.inverse ? 15 : 0, "인버스 상품");
+  const riskFactors = factors.sort((a, b) => b[0] - a[0]).slice(0, 2).map((x) => x[1]);
+  return [
+    [trend, momentum].filter(Boolean).join(" · "),
+    returns.length ? "과거 주가 수익률: " + returns.join(" · ") : "",
+    Number.isFinite(r.defense)
+      ? `시장 하락일 중 ${num(r.defense, 1)}%에서 이 종목 수익률이 시장과 같거나 더 높았어요`
+      : "거래가 꾸준했는지, 가격 흐름이 얼마나 안정적이었는지를 봐요",
+    riskFactors.length ? "위험도에 반영된 요인: " + riskFactors.join(" · ") : "",
+  ].map((note, i) => {
+    const value = [r.rec, r.profit, r.stable, r.risk][i];
+    if (!Number.isFinite(value)) return "자료가 부족해 이 점수는 계산하지 않았어요.";
+    return note || "이 점수에 해당하는 상세 지표가 표시되지 않아요.";
+  });
+}
+
 function detail(r) {
   const id = ++token,
     m = r.market,
     p = state[m],
     w = weights(p);
+  const notes = scoreNotes(r, Object.values(cfg.periods)[p.period ?? 1]);
   const text = (o) =>
     Object.entries(o || {})
       .map(([k, v]) => esc(k) + "일 " + num(v))
@@ -112,7 +153,7 @@ function detail(r) {
  ${labels
    .map((s, i) => {
      const v = [r.rec, r.profit, r.stable, r.risk][i];
-     return `<details><summary>${s} ${point(v)} · ${w[i]}% ${i === 3 ? "역점수" : ""}<progress value="${v || 0}" max="100" style="${i === 3 ? "accent-color:#da4954" : ""}"></progress></summary>${reasons[i]}<small>${i === 0 ? technical : facts}</small></details>`;
+     return `<details><summary>${s} ${point(v)} · ${w[i]}% ${i === 3 ? "역점수" : ""}<small>${esc(notes[i])}</small><progress value="${v || 0}" max="100" style="${i === 3 ? "accent-color:#da4954" : ""}"></progress></summary>${reasons[i]}<small>${i === 0 ? technical : facts}</small></details>`;
    })
    .join("")}${explain(r)}<p>${fitSummary(r)}</p></section>
  <section id="graph">차트 로딩 중…</section><section><h2>기술적 분석</h2>${technical}<small>${esc(r.source)} · ${esc(r.priceSource)} · ${r.adjusted ? "지표는 조정 종가" : "조정 미확인"} · 차트는 공급원 일봉</small><h2>${r.kind === "ETF" ? "ETF 정보" : "재무 분석"}</h2>${esc(r.sector)} ${facts}<small>수집 ${r.facts?.ts ? date(r.facts.ts * 1000) : "미수집"} · 비교군 3개 미만이면 재무 순위 미반영</small></section>
